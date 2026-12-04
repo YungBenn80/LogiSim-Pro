@@ -10,17 +10,18 @@ import {
   Flame,
   LayoutDashboard,
   MessageSquare,
+  PanelLeftClose,
   Terminal,
-  X,
 } from 'lucide-react';
 import type { ModuleId } from '../types';
 import { useApp } from '../context/AppContext';
 import { ALL_SCENARIOS } from '../data/scenarios';
-import { EASE_OUT_EXPO, SPRING_TAB } from './MotionPrimitives';
+import { LogiSimLogo } from './LogiSimLogo';
+import { EASE_OUT_EXPO } from './MotionPrimitives';
 
 interface SidebarProps {
-  mobileOpen: boolean;
-  onCloseMobile: () => void;
+  isOpen: boolean;
+  onClose: () => void;
 }
 
 const NAV_ITEMS: {
@@ -39,7 +40,7 @@ const NAV_ITEMS: {
   { id: 'readiness', label: 'F. Career Readiness', sublabel: '8 Skills & 30-Day Plan', icon: Award },
 ];
 
-export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
+export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { activeModule, setActiveModule, openGlossaryDirectory, readiness, progress, xpInfo } =
     useApp();
 
@@ -47,11 +48,11 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
 
   const handleSelect = (id: ModuleId) => {
     setActiveModule(id);
-    onCloseMobile();
+    onClose();
   };
 
-  const renderNavContent = (scope: 'desktop' | 'mobile') => (
-    <div className="flex h-full flex-col bg-gradient-to-b from-[#142325] via-[#101C1E] to-[#0D1618] text-slate-200 border-r border-white/[0.06]">
+  const renderNavContent = () => (
+    <div className="flex h-full flex-col bg-gradient-to-b from-[#142325] via-[#101C1E] to-[#0D1618] text-slate-200 border-r border-white/[0.08] shadow-2xl">
       {/* Brand Lockup */}
       <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
         <button
@@ -59,12 +60,13 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
           onClick={() => handleSelect('dashboard')}
           className="group flex items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 rounded-lg"
         >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#19857B] to-[#0F5D56] text-white font-display font-bold text-sm shadow-[0_6px_16px_-6px_rgba(25,133,123,0.75)] ring-1 ring-white/20 transition-transform duration-200 group-hover:scale-105">
-            LS
-          </div>
+          <LogiSimLogo
+            size="md"
+            className="drop-shadow-[0_6px_14px_rgba(20,184,166,0.35)] transition-transform duration-200 group-hover:scale-105"
+          />
           <div className="min-w-0">
             <div className="font-display text-base font-bold tracking-tight text-white whitespace-nowrap">
-              LogiSim Pro
+              LogiSim <span className="font-semibold text-[#5EEAD4]">Pro</span>
             </div>
             <div className="text-[11px] text-[#8FA8A5] whitespace-nowrap">
               Supply Chain Academy
@@ -74,11 +76,12 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
 
         <button
           type="button"
-          onClick={onCloseMobile}
-          aria-label="Close navigation menu"
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"
+          onClick={onClose}
+          aria-label="Hide navigation sidebar"
+          title="Hide Sidebar"
+          className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
         >
-          <X className="h-5 w-5" />
+          <PanelLeftClose className="h-4 w-4" />
         </button>
       </div>
 
@@ -98,9 +101,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
               }`}
             >
               {isActive && (
-                <motion.span
-                  layoutId={`sidebar-active-pill-${scope}`}
-                  transition={SPRING_TAB}
+                <span
                   className="absolute inset-0 rounded-xl bg-gradient-to-r from-[#0F766E] to-[#115E59] shadow-[0_8px_20px_-8px_rgba(15,118,110,0.75)] ring-1 ring-white/15"
                   aria-hidden="true"
                 />
@@ -166,7 +167,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
           type="button"
           onClick={() => {
             openGlossaryDirectory();
-            onCloseMobile();
+            onClose();
           }}
           className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-[#D2E0DE] hover:border-white/20 hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
         >
@@ -178,37 +179,36 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
   );
 
   return (
-    <>
-      {/* Desktop Fixed Sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-64">
-        {renderNavContent('desktop')}
-      </aside>
-
-      {/* Animated Mobile Drawer */}
-      <AnimatePresence>
-        {mobileOpen && (
-          <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              className="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px]"
-              onClick={onCloseMobile}
-              aria-hidden="true"
-            />
-            <motion.div
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-              className="relative z-10 w-72 max-w-[85vw]"
-            >
-              {renderNavContent('mobile')}
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-    </>
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="primary-sidebar-drawer"
+          id="primary-navigation-sidebar"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Primary navigation sidebar"
+        >
+          <div
+            className="fixed inset-0 bg-slate-950/35 backdrop-blur-[1.5px] dark:bg-slate-950/60"
+            onClick={onClose}
+            aria-hidden="true"
+          />
+          <motion.aside
+            initial={{ x: '-100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '-100%' }}
+            transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+            className="relative z-10 h-full w-72 max-w-[85vw]"
+          >
+            {renderNavContent()}
+          </motion.aside>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

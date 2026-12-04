@@ -8,7 +8,7 @@ import {
 } from './mentorEngine';
 import { DEFAULT_PROGRESS_STATE } from './storage';
 import { ALL_SCENARIOS } from '../data/scenarios';
-import { GLOSSARY_ENTRIES } from '../data/glossary';
+import { findGlossaryEntry, GLOSSARY_ENTRIES } from '../data/glossary';
 import { ERP_ORDER_QUEUE, CSV_TRIAGE_DATASET } from '../data/erpSandbox';
 import { SAP_ERROR_TICKETS, SAP_FLASH_CARDS, SAP_TRACKS } from '../data/sapLab';
 import { INTERVIEW_ROLES } from '../data/interviews';
@@ -105,3 +105,17 @@ test('calculateReadinessMetrics recommends Foundations at 0% and advances sequen
   );
   assert.equal(afterFoundations.nextRecommendedAction.moduleTarget, 'labs');
 });
+
+test('findGlossaryEntry resolves exact acronyms without substring collisions like PO vs Spot Freight', () => {
+  assert.equal(findGlossaryEntry('PO')?.id, 'po');
+  assert.equal(findGlossaryEntry('COO')?.id, 'coo');
+  assert.equal(findGlossaryEntry('OTIF')?.id, 'otif');
+  assert.equal(findGlossaryEntry('Incoterms CIF')?.id, 'incoterms-cif');
+  assert.equal(findGlossaryEntry('Incoterms FOB')?.id, 'incoterms-fob');
+  assert.equal(findGlossaryEntry('MIGO')?.id, 'migo');
+  assert.equal(findGlossaryEntry('ATP')?.id, 'atp');
+  assert.equal(findGlossaryEntry('DOS')?.id, 'dos');
+  assert.equal(findGlossaryEntry('Commercial Invoice')?.term.toLowerCase().includes('invoice'), true);
+  assert.equal(findGlossaryEntry('Packing List')?.term.toLowerCase().includes('packing'), true);
+});
+

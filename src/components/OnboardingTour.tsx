@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, BookOpen, Calculator, Flame, Terminal, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { LogiSimLogo } from './LogiSimLogo';
 import { ModalShell, TabPanelTransition } from './MotionPrimitives';
 
 const TOUR_STEPS = [
@@ -60,9 +61,13 @@ export function OnboardingTour() {
       <div className="p-6">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-100 dark:border-teal-800/70 dark:bg-teal-950/70 dark:text-teal-300">
-              <Icon className="h-5 w-5" />
-            </div>
+            {stepIdx === 0 ? (
+              <LogiSimLogo size="lg" />
+            ) : (
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-100 dark:border-teal-800/70 dark:bg-teal-950/70 dark:text-teal-300">
+                <Icon className="h-5 w-5" />
+              </div>
+            )}
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Guided Onboarding · Step {stepIdx + 1} of {TOUR_STEPS.length}

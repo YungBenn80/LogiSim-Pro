@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookOpen, Bookmark, BookmarkCheck, X } from 'lucide-react';
-import { GLOSSARY_ENTRIES } from '../data/glossary';
+import { findGlossaryEntry } from '../data/glossary';
 import { useApp } from '../context/AppContext';
 import { EASE_OUT_EXPO, ModalShell } from './MotionPrimitives';
 
@@ -10,36 +11,101 @@ interface GlossaryTermProps {
   children?: React.ReactNode;
 }
 
+interface TooltipCoords {
+  left: number;
+  top?: number;
+  bottom?: number;
+  width: number;
+  placement: 'top' | 'bottom';
+  arrowLeft: number;
+}
+
+const VIEWPORT_PADDING = 12;
+const STICKY_HEADER_CLEARANCE = 76;
+const ESTIMATED_TOOLTIP_HEIGHT = 152;
+const MAX_TOOLTIP_WIDTH = 288;
+
 /**
  * Interactive beginner-friendly Glossary Tooltip trigger.
+ * Renders its hover/focus tooltip into document.body via a Portal with dynamic
+ * viewport clamping & top/bottom auto-flipping so it can never be clipped by
+ * card overflow-hidden containers or screen edges.
  */
 export function GlossaryTerm({ term, children }: GlossaryTermProps) {
   const { openGlossaryByTerm } = useApp();
-  const [hovered, setHovered] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [coords, setCoords] = useState<TooltipCoords | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
-  const normalized = term.trim().toLowerCase();
-  const entry = GLOSSARY_ENTRIES.find(
-    (e) =>
-      e.id.toLowerCase() === normalized ||
-      e.term.toLowerCase() === normalized ||
-      e.term.toLowerCase().includes(normalized) ||
-      normalized.includes(e.term.toLowerCase())
-  );
+  const entry = findGlossaryEntry(term);
+
+  const updatePosition = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const width = Math.min(MAX_TOOLTIP_WIDTH, vw - VIEWPORT_PADDING * 2);
+
+    const triggerCenterX = rect.left + rect.width / 2;
+    const idealLeft = triggerCenterX - width / 2;
+    const left = Math.max(VIEWPORT_PADDING, Math.min(idealLeft, vw - width - VIEWPORT_PADDING));
+    const arrowLeft = Math.max(16, Math.min(triggerCenterX - left, width - 16));
+
+    const spaceAbove = rect.top - STICKY_HEADER_CLEARANCE;
+    const spaceBelow = window.innerHeight - rect.bottom - VIEWPORT_PADDING;
+    const placement: 'top' | 'bottom' =
+      spaceAbove < ESTIMATED_TOOLTIP_HEIGHT && spaceBelow > spaceAbove ? 'bottom' : 'top';
+
+    if (placement === 'top') {
+      const bottom = Math.max(VIEWPORT_PADDING, window.innerHeight - rect.top + 10);
+      setCoords({ left, bottom, width, placement, arrowLeft });
+    } else {
+      const top = Math.max(VIEWPORT_PADDING, rect.bottom + 10);
+      setCoords({ left, top, width, placement, arrowLeft });
+    }
+  }, []);
+
+  const showTooltip = useCallback(() => {
+    updatePosition();
+    setVisible(true);
+  }, [updatePosition]);
+
+  const hideTooltip = useCallback(() => {
+    setVisible(false);
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    const handleReposition = () => updatePosition();
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setVisible(false);
+    };
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [visible, updatePosition]);
 
   if (!entry) {
     return <span className="font-medium text-slate-900 dark:text-slate-100">{children ?? term}</span>;
   }
 
   return (
-    <span
-      className="relative inline-block"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-    >
+    <span className="relative inline-block">
       <button
+        ref={triggerRef}
         type="button"
+        onMouseEnter={showTooltip}
+        onMouseLeave={hideTooltip}
+        onFocus={showTooltip}
+        onBlur={hideTooltip}
         onClick={(e) => {
           e.stopPropagation();
+          setVisible(false);
           openGlossaryByTerm(entry.id);
         }}
         aria-label={`Glossary definition for ${entry.term}`}
@@ -48,26 +114,60 @@ export function GlossaryTerm({ term, children }: GlossaryTermProps) {
         {children ?? term}
       </button>
 
-      <AnimatePresence>
-        {hovered && (
-          <motion.span
-            role="tooltip"
-            initial={{ opacity: 0, y: 6, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.97 }}
-            transition={{ duration: 0.15, ease: EASE_OUT_EXPO }}
-            className="pointer-events-none absolute left-1/2 bottom-full z-40 mb-2 w-72 -translate-x-1/2 rounded-xl border border-white/15 bg-[#142325] p-3.5 text-left text-xs text-slate-100 shadow-[0_16px_36px_-10px_rgba(12,21,22,0.65)]"
-          >
-            <span className="block font-display text-xs font-semibold text-white">
-              {entry.term} — {entry.fullName}
-            </span>
-            <span className="mt-1 block leading-relaxed text-[#C2D1CF]">{entry.definition}</span>
-            <span className="mt-1.5 block text-[11px] text-[#5EEAD4]">
-              Click for job impact &amp; concrete example
-            </span>
-          </motion.span>
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {visible && coords && (
+              <motion.div
+                role="tooltip"
+                initial={{
+                  opacity: 0,
+                  y: coords.placement === 'top' ? 6 : -6,
+                  scale: 0.97,
+                }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{
+                  opacity: 0,
+                  y: coords.placement === 'top' ? 4 : -4,
+                  scale: 0.98,
+                }}
+                transition={{ duration: 0.14, ease: EASE_OUT_EXPO }}
+                style={{
+                  position: 'fixed',
+                  left: coords.left,
+                  top: coords.top,
+                  bottom: coords.bottom,
+                  width: coords.width,
+                }}
+                className="pointer-events-none z-[70]"
+              >
+                <div className="relative rounded-xl border border-white/15 bg-[#142325] p-3.5 text-left text-xs text-slate-100 shadow-[0_18px_40px_-10px_rgba(12,21,22,0.72)]">
+                  <span className="block font-display text-xs font-semibold text-white">
+                    {entry.term} — {entry.fullName}
+                  </span>
+                  <span className="mt-1 block leading-relaxed text-[#C2D1CF]">
+                    {entry.definition}
+                  </span>
+                  <span className="mt-1.5 block text-[11px] text-[#5EEAD4]">
+                    Click for job impact &amp; concrete example
+                  </span>
+
+                  {/* Aligned pointer caret */}
+                  <span
+                    aria-hidden="true"
+                    style={{ left: coords.arrowLeft - 5 }}
+                    className={`absolute h-2.5 w-2.5 rotate-45 bg-[#142325] ${
+                      coords.placement === 'top'
+                        ? '-bottom-[5px] border-r border-b border-white/15'
+                        : '-top-[5px] border-l border-t border-white/15'
+                    }`}
+                  />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </span>
   );
 }

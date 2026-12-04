@@ -23,7 +23,7 @@ import { ERP_ORDER_QUEUE } from '../data/erpSandbox';
 import { SAP_ERROR_TICKETS, SAP_TRACKS } from '../data/sapLab';
 import { INTERVIEW_ROLES } from '../data/interviews';
 import { ROADMAP_30_DAYS } from '../data/roadmap';
-import { GLOSSARY_ENTRIES } from '../data/glossary';
+import { findGlossaryEntry } from '../data/glossary';
 
 interface AppContextValue {
   theme: 'light' | 'dark';
@@ -155,15 +155,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const xpInfo = useMemo(() => getXpLevelInfo(progress.xp), [progress.xp]);
 
   const openGlossaryByTerm = (termOrId: string) => {
-    const target = termOrId.trim().toLowerCase();
-    const match =
-      GLOSSARY_ENTRIES.find(
-        (e) =>
-          e.id.toLowerCase() === target ||
-          e.term.toLowerCase() === target ||
-          e.term.toLowerCase().includes(target) ||
-          target.includes(e.term.toLowerCase())
-      ) ?? null;
+    const match = findGlossaryEntry(termOrId) ?? null;
     if (match) setActiveGlossaryEntry(match);
   };
 

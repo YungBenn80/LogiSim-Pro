@@ -18,7 +18,22 @@ import { PageTransition } from './components/MotionPrimitives';
 
 function AppShell() {
   const { activeModule } = useApp();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  React.useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'b') {
+        const tag = (event.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        event.preventDefault();
+        setSidebarOpen((prev) => !prev);
+      } else if (event.key === 'Escape' && sidebarOpen) {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [sidebarOpen]);
 
   const renderModule = () => {
     switch (activeModule) {
@@ -44,10 +59,13 @@ function AppShell() {
 
   return (
     <div className="app-canvas min-h-screen text-slate-900 dark:text-slate-100">
-      <Sidebar mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)} />
+      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
-      <div className="flex min-h-screen flex-col lg:pl-64">
-        <Header onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+      <div className="flex min-h-screen flex-col">
+        <Header
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+        />
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <PageTransition viewKey={activeModule}>{renderModule()}</PageTransition>

@@ -800,3 +800,52 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     example: 'Splitting 6 delayed pallets off Freight Order #61000412 and re-tendering them to an expedite LTL carrier.',
   },
 ];
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasWholeWord(haystack: string, needle: string): boolean {
+  if (!needle) return false;
+  const pattern = new RegExp(`(^|[^a-z0-9])${escapeRegExp(needle)}([^a-z0-9]|$)`, 'i');
+  return pattern.test(haystack);
+}
+
+/**
+ * Deterministic, tiered glossary lookup that prioritizes exact ID/term matches
+ * and whole-word boundaries so short acronyms like "PO" never collide with
+ * unrelated words like "Spot Freight".
+ */
+export function findGlossaryEntry(termOrId: string): GlossaryEntry | undefined {
+  const q = termOrId.trim().toLowerCase();
+  if (!q) return undefined;
+
+  // 1. Exact ID or exact term match
+  const exact = GLOSSARY_ENTRIES.find(
+    (e) => e.id.toLowerCase() === q || e.term.toLowerCase() === q
+  );
+  if (exact) return exact;
+
+  // 2. Exact fullName match
+  const exactFull = GLOSSARY_ENTRIES.find((e) => e.fullName.toLowerCase() === q);
+  if (exactFull) return exactFull;
+
+  // 3. Whole-word match inside term (e.g. "PO" inside "PO / Purchase Order", NOT "Spot Freight")
+  const termWordMatch = GLOSSARY_ENTRIES.find((e) => hasWholeWord(e.term, q));
+  if (termWordMatch) return termWordMatch;
+
+  // 4. Query contains a glossary term as a whole word (pick longest match first, e.g. "Incoterms CIF" -> "CIF")
+  const queryContainsMatches = GLOSSARY_ENTRIES.filter(
+    (e) => e.term.length >= 2 && hasWholeWord(q, e.term.toLowerCase())
+  ).sort((a, b) => b.term.length - a.term.length);
+  if (queryContainsMatches.length > 0) return queryContainsMatches[0];
+
+  // 5. Whole-word match in fullName for descriptive queries (>= 3 chars)
+  if (q.length >= 3) {
+    const fullNameMatch = GLOSSARY_ENTRIES.find((e) => hasWholeWord(e.fullName, q));
+    if (fullNameMatch) return fullNameMatch;
+  }
+
+  return undefined;
+}
+

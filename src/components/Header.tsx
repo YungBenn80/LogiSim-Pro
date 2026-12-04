@@ -1,8 +1,9 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bot, HelpCircle, Menu, Moon, Sun } from 'lucide-react';
+import { Bot, HelpCircle, Moon, PanelLeftClose, PanelLeftOpen, Sun } from 'lucide-react';
 import type { ModuleId } from '../types';
 import { useApp } from '../context/AppContext';
+import { LogiSimLogo } from './LogiSimLogo';
 import { AnimatedNumber, EASE_OUT_EXPO, SPRING_BOUNCY } from './MotionPrimitives';
 
 const MODULE_BREADCRUMBS: Record<ModuleId, { section: string; title: string }> = {
@@ -17,26 +18,63 @@ const MODULE_BREADCRUMBS: Record<ModuleId, { section: string; title: string }> =
 };
 
 interface HeaderProps {
-  onOpenMobileMenu: () => void;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
 }
 
-export function Header({ onOpenMobileMenu }: HeaderProps) {
-  const { activeModule, setAiModalOpen, setTourOpen, progress, xpInfo, theme, toggleTheme } =
-    useApp();
+export function Header({ sidebarOpen, onToggleSidebar }: HeaderProps) {
+  const {
+    activeModule,
+    setActiveModule,
+    setAiModalOpen,
+    setTourOpen,
+    progress,
+    xpInfo,
+    theme,
+    toggleTheme,
+  } = useApp();
   const crumb = MODULE_BREADCRUMBS[activeModule];
 
   return (
     <header className="sticky top-0 z-20 flex h-15 items-center justify-between gap-4 border-b border-slate-200/80 bg-[#eef2f1]/85 px-4 backdrop-blur-md transition-colors duration-200 dark:border-[#213538] dark:bg-[#0b1416]/85 sm:px-6 lg:px-8">
-      {/* Left: Mobile Menu + Smooth Animated Breadcrumb */}
+      {/* Left: Sidebar Toggle Button + Smooth Animated Breadcrumb */}
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
-          onClick={onOpenMobileMenu}
-          aria-label="Open navigation menu"
-          className="rounded-xl border border-slate-200/90 bg-white p-2 text-slate-600 shadow-2xs hover:border-indigo-300 hover:text-slate-900 dark:border-[#284044] dark:bg-[#132225] dark:text-slate-300 dark:hover:border-teal-500/50 dark:hover:text-white lg:hidden"
+          onClick={onToggleSidebar}
+          aria-expanded={sidebarOpen}
+          aria-controls="primary-navigation-sidebar"
+          aria-label={sidebarOpen ? 'Hide navigation sidebar' : 'Show navigation sidebar'}
+          title={sidebarOpen ? 'Hide Sidebar (Ctrl+B)' : 'Expand Sidebar (Ctrl+B)'}
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-[#284044] dark:bg-[#132225] dark:text-slate-200 dark:hover:border-teal-500/50 dark:hover:bg-[#192D31] dark:hover:text-white whitespace-nowrap shrink-0"
         >
-          <Menu className="h-4 w-4" />
+          {sidebarOpen ? (
+            <PanelLeftClose className="h-4 w-4 text-teal-700 dark:text-teal-300" />
+          ) : (
+            <PanelLeftOpen className="h-4 w-4 text-teal-700 dark:text-teal-300" />
+          )}
+          <span className="hidden sm:inline">{sidebarOpen ? 'Hide Menu' : 'Menu'}</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveModule('dashboard')}
+          aria-label="LogiSim Pro Home"
+          className="group inline-flex items-center gap-2 rounded-lg py-0.5 pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 whitespace-nowrap shrink-0"
+        >
+          <LogiSimLogo
+            size="sm"
+            className="transition-transform duration-200 group-hover:scale-105"
+          />
+          <span className="hidden lg:inline font-display text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+            LogiSim <span className="text-indigo-700 dark:text-teal-300">Pro</span>
+          </span>
+        </button>
+
+        <span
+          className="hidden sm:inline-block h-4 w-px bg-slate-300/80 dark:bg-[#284044] shrink-0"
+          aria-hidden="true"
+        />
 
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
