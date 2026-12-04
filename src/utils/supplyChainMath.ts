@@ -547,3 +547,212 @@ export function simulateBullwhip(
     { tier: 'Factory / Tier-1', orderQty: factory, varianceMultiplier: factoryAmp },
   ];
 }
+
+export interface DemandForecastInput {
+  annualDemand: number;
+  demandStdDevDaily: number;
+  serviceLevelZ: number;
+  seasonalityPct: number; // 0 to 50
+  annualTrendPct: number; // -20 to 40
+  smoothingAlpha: number; // 0.1 to 0.9
+}
+
+export interface DemandForecastPoint {
+  month: string;
+  actualDemand: number;
+  expSmoothingForecast: number;
+  movingAvgForecast: number;
+  upperBand: number;
+  lowerBand: number;
+  absErrorPct: number;
+}
+
+export interface DemandForecastResult {
+  series: DemandForecastPoint[];
+  mapePct: number;
+  madUnits: number;
+  forecastBiasPct: number;
+  peakMonth: string;
+  peakDemand: number;
+}
+
+const FORECAST_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Normalized seasonal pattern (mean = 0) peaking in Q4 retail surge and dipping in late winter
+const SEASONAL_WAVE = [-0.65, -0.82, -0.32, 0.04, 0.22, 0.12, -0.1, 0.18, 0.42, 0.72, 1.0, -0.81];
+// Subtle deterministic operational variance (mean ~ 0) so actuals aren't a sterile sine wave
+const NOISE_WAVE = [0.02, -0.03, 0.04, -0.02, 0.03, -0.04, 0.02, -0.01, 0.03, -0.02, 0.04, -0.03];
+
+export function generateDemandForecastSeries(input: DemandForecastInput): DemandForecastResult {
+  const annual = Math.max(120, input.annualDemand);
+  const baseMonthly = annual / 12;
+  const amp = Math.max(0, Math.min(0.6, input.seasonalityPct / 100));
+  const trendRate = Math.max(-0.3, Math.min(0.5, input.annualTrendPct / 100));
+  const alpha = Math.max(0.05, Math.min(0.95, input.smoothingAlpha));
+  const monthlySigma = Math.max(1, input.demandStdDevDaily * Math.sqrt(30));
+  const bandHalfWidth = Math.round(Math.max(1, input.serviceLevelZ) * monthlySigma);
+
+  // Build raw monthly weights then normalize so 12-month sum tracks annualDemand closely
+  const rawFactors = FORECAST_MONTHS.map((_, i) => {
+    const trendFactor = 1 + trendRate * ((i - 5.5) / 11);
+    const seasonalFactor = 1 + amp * SEASONAL_WAVE[i] + NOISE_WAVE[i];
+    return Math.max(0.25, trendFactor * seasonalFactor);
+  });
+  const meanFactor = rawFactors.reduce((acc, v) => acc + v, 0) / rawFactors.length;
+  const actuals = rawFactors.map((f) => Math.max(10, Math.round((baseMonthly * f) / meanFactor)));
+
+  const series: DemandForecastPoint[] = [];
+  let sesForecast = Math.round(baseMonthly);
+  let totalAbsError = 0;
+  let totalAbsPctError = 0;
+  let totalSignedError = 0;
+
+  for (let i = 0; i < FORECAST_MONTHS.length; i++) {
+    const actual = actuals[i];
+    if (i === 0) {
+      sesForecast = Math.round(actual * 0.96);
+    } else {
+      sesForecast = Math.round(alpha * actuals[i - 1] + (1 - alpha) * sesForecast);
+    }
+
+    const smaWindow =
+      i === 0
+        ? [actual]
+        : i === 1
+        ? [actuals[0], actual]
+        : i === 2
+        ? [actuals[0], actuals[1], actual]
+        : [actuals[i - 3], actuals[i - 2], actuals[i - 1]];
+    const movingAvgForecast = Math.round(
+      smaWindow.reduce((sum, v) => sum + v, 0) / smaWindow.length
+    );
+
+    const err = actual - sesForecast;
+    const absErr = Math.abs(err);
+    const absErrorPct = Number(((absErr / Math.max(1, actual)) * 100).toFixed(1));
+
+    totalAbsError += absErr;
+    totalAbsPctError += absErrorPct;
+    totalSignedError += err;
+
+    series.push({
+      month: FORECAST_MONTHS[i],
+      actualDemand: actual,
+      expSmoothingForecast: sesForecast,
+      movingAvgForecast,
+      upperBand: sesForecast + bandHalfWidth,
+      lowerBand: Math.max(0, sesForecast - bandHalfWidth),
+      absErrorPct,
+    });
+  }
+
+  let peakIdx = 0;
+  for (let i = 1; i < series.length; i++) {
+    if (series[i].actualDemand > series[peakIdx].actualDemand) peakIdx = i;
+  }
+
+  const totalActual = actuals.reduce((s, v) => s + v, 0) || 1;
+
+  return {
+    series,
+    mapePct: Number((totalAbsPctError / series.length).toFixed(1)),
+    madUnits: Math.round(totalAbsError / series.length),
+    forecastBiasPct: Number(((totalSignedError / totalActual) * 100).toFixed(1)),
+    peakMonth: series[peakIdx].month,
+    peakDemand: series[peakIdx].actualDemand,
+  };
+}
+
+export interface InventoryTurnoverChartInput {
+  annualDemand: number;
+  averageInventoryUnits: number;
+  holdingCostPerUnit: number;
+  benchmarkTurns: number;
+}
+
+export interface QuarterlyTurnoverPoint {
+  quarter: string;
+  turnoverRate: number;
+  daysOfSupply: number;
+  benchmarkTurns: number;
+  avgStockUnits: number;
+}
+
+export interface TurnoverSensitivityPoint {
+  scenarioLabel: string;
+  stockDeltaPct: number;
+  avgInventoryUnits: number;
+  turnoverRate: number;
+  daysOfSupply: number;
+  annualHoldingCostUsd: number;
+  isCurrent: boolean;
+}
+
+export interface InventoryTurnoverChartResult {
+  quarterly: QuarterlyTurnoverPoint[];
+  sensitivity: TurnoverSensitivityPoint[];
+  currentTurnover: number;
+  currentDos: number;
+  gapToBenchmark: number;
+}
+
+export function generateInventoryTurnoverSeries(
+  input: InventoryTurnoverChartInput
+): InventoryTurnoverChartResult {
+  const D = Math.max(1, input.annualDemand);
+  const avgInv = Math.max(1, input.averageInventoryUnits);
+  const H = Math.max(0.01, input.holdingCostPerUnit);
+  const benchmark = Math.max(1, input.benchmarkTurns);
+
+  const currentTurnover = Number((D / avgInv).toFixed(2));
+  const currentDos = Number((365 / currentTurnover).toFixed(1));
+  const gapToBenchmark = Number((currentTurnover - benchmark).toFixed(2));
+
+  // Quarterly profile reflecting Q1 post-holiday excess -> Q4 peak velocity
+  const quarterProfiles = [
+    { quarter: 'Q1', demandMult: 0.88, stockMult: 1.08 },
+    { quarter: 'Q2', demandMult: 0.98, stockMult: 1.0 },
+    { quarter: 'Q3', demandMult: 1.04, stockMult: 0.97 },
+    { quarter: 'Q4', demandMult: 1.14, stockMult: 0.94 },
+  ];
+
+  const quarterly: QuarterlyTurnoverPoint[] = quarterProfiles.map((qp) => {
+    const qStock = Math.max(1, Math.round(avgInv * qp.stockMult));
+    const annualizedDemand = D * qp.demandMult;
+    const turnoverRate = Number((annualizedDemand / qStock).toFixed(2));
+    const daysOfSupply = Number((365 / Math.max(0.01, turnoverRate)).toFixed(1));
+    return {
+      quarter: qp.quarter,
+      turnoverRate,
+      daysOfSupply,
+      benchmarkTurns: benchmark,
+      avgStockUnits: qStock,
+    };
+  });
+
+  const deltas = [-40, -20, 0, 20, 40, 60];
+  const sensitivity: TurnoverSensitivityPoint[] = deltas.map((deltaPct) => {
+    const factor = 1 + deltaPct / 100;
+    const stock = Math.max(1, Math.round(avgInv * factor));
+    const turnoverRate = Number((D / stock).toFixed(2));
+    const daysOfSupply = Number((365 / Math.max(0.01, turnoverRate)).toFixed(1));
+    const annualHoldingCostUsd = Math.round(stock * H);
+    return {
+      scenarioLabel: deltaPct === 0 ? 'Current' : `${deltaPct > 0 ? '+' : ''}${deltaPct}% Stock`,
+      stockDeltaPct: deltaPct,
+      avgInventoryUnits: stock,
+      turnoverRate,
+      daysOfSupply,
+      annualHoldingCostUsd,
+      isCurrent: deltaPct === 0,
+    };
+  });
+
+  return {
+    quarterly,
+    sensitivity,
+    currentTurnover,
+    currentDos,
+    gapToBenchmark,
+  };
+}
+

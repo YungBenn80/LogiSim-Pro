@@ -26,6 +26,8 @@ import { ROADMAP_30_DAYS } from '../data/roadmap';
 import { GLOSSARY_ENTRIES } from '../data/glossary';
 
 interface AppContextValue {
+  theme: 'light' | 'dark';
+  toggleTheme: () => void;
   activeModule: ModuleId;
   setActiveModule: (module: ModuleId) => void;
   foundationsTab: 'flow' | 'schedule' | 'glossary';
@@ -89,6 +91,29 @@ const TOTAL_SAP_STEPS = SAP_TRACKS.reduce((sum, t) => sum + t.steps.length, 0);
 const TOTAL_INTERVIEW_QUESTIONS = INTERVIEW_ROLES.reduce((sum, r) => sum + r.questions.length, 0);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = window.localStorage.getItem('logisim_pro_theme_v1');
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'light';
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', theme === 'dark');
+    root.style.colorScheme = theme;
+    try {
+      window.localStorage.setItem('logisim_pro_theme_v1', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
   const [foundationsTab, setFoundationsTab] = useState<'flow' | 'schedule' | 'glossary'>('flow');
   const [progress, setProgress] = useState<UserProgressState>(() => loadProgressState());
@@ -363,6 +388,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider
       value={{
+        theme,
+        toggleTheme,
         activeModule,
         setActiveModule,
         foundationsTab,

@@ -43,7 +43,7 @@ function AppShell() {
   };
 
   return (
-    <div className="app-canvas min-h-screen text-slate-900">
+    <div className="app-canvas min-h-screen text-slate-900 dark:text-slate-100">
       <Sidebar mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)} />
 
       <div className="flex min-h-screen flex-col lg:pl-64">

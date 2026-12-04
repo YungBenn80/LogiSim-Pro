@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -14,7 +15,16 @@ import {
 import { SAP_ERROR_TICKETS, SAP_FLASH_CARDS, SAP_TRACKS } from '../data/sapLab';
 import { useApp } from '../context/AppContext';
 import { GlossaryTerm } from './GlossaryTerm';
-import { AnimatedTabs, TabPanelTransition } from './MotionPrimitives';
+import {
+  AnimatedReveal,
+  AnimatedTabs,
+  EASE_OUT_EXPO,
+  SPRING_BOUNCY,
+  StaggerGroup,
+  StaggerItem,
+  TabPanelTransition,
+} from './MotionPrimitives';
+import { SapDocumentFlowVisual } from './SupplyChainVisuals';
 import type { SapTrack } from '../types';
 
 type SapTab = 'mm' | 'sd' | 'ewm' | 'tm' | 'drills';
@@ -154,13 +164,13 @@ export function ModuleSapLab() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold text-indigo-700">
+          <p className="text-xs font-semibold text-indigo-700 dark:text-teal-300">
             Module D · SAP Fiori Horizon Practice Environment
           </p>
-          <h2 className="mt-0.5 font-display text-2xl font-bold text-slate-900">
+          <h2 className="mt-0.5 font-display text-2xl font-bold text-slate-900 dark:text-white">
             SAP S/4HANA Logistics & Supply Chain Practice Lab
           </h2>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
             Learn real SAP MM, SD, EWM, and TM transactions visually without needing a paid SAP server.
           </p>
         </div>
@@ -170,8 +180,8 @@ export function ModuleSapLab() {
           onClick={() => setGuidedMode((g) => !g)}
           className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             guidedMode
-              ? 'border-indigo-300 bg-indigo-50 text-indigo-800'
-              : 'border-slate-200 bg-white text-slate-600'
+              ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-teal-500/50 dark:bg-teal-950/50 dark:text-teal-200'
+              : 'border-slate-200 bg-white text-slate-600 dark:border-[#2A4448] dark:bg-[#17282B] dark:text-slate-300'
           }`}
         >
           <Lightbulb className="h-3.5 w-3.5" />
@@ -202,50 +212,27 @@ export function ModuleSapLab() {
           <div className="surface-card rounded-2xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-display text-base font-bold text-slate-900">
+                <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
                   {currentTrack.name} — {currentTrack.fullName}
                 </h3>
-                <p className="text-xs text-slate-600">{currentTrack.description}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  {currentTrack.description}
+                </p>
               </div>
-              <span className="font-mono text-xs text-slate-500 tabular-nums">
+              <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                 {currentTrack.steps.filter((s) => progress.sapStepsCompleted[s.id]).length}/
                 {currentTrack.steps.length} Executed
               </span>
             </div>
 
-            <div className="grid gap-3 md:grid-cols-4">
-              {currentTrack.steps.map((step, idx) => {
-                const isSelected = idx === activeStepIdx;
-                const isDone = progress.sapStepsCompleted[step.id];
-                return (
-                  <button
-                    key={step.id}
-                    type="button"
-                    onClick={() =>
-                      setStepIdxByTrack((prev) => ({ ...prev, [currentTrack.id]: idx }))
-                    }
-                    className={`rounded-xl border p-3.5 text-left transition-all ${
-                      isSelected
-                        ? 'border-indigo-600 bg-indigo-50/70'
-                        : 'border-slate-200 bg-slate-50/50 hover:bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-mono font-bold text-indigo-700">{step.tcode}</span>
-                      {isDone ? (
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                      ) : (
-                        <span className="text-[11px] text-slate-400">Step {idx + 1}</span>
-                      )}
-                    </div>
-                    <p className="mt-1.5 font-display text-xs font-bold text-slate-900">
-                      {step.title}
-                    </p>
-                    <p className="mt-0.5 truncate text-[11px] text-slate-500">{step.fioriApp}</p>
-                  </button>
-                );
-              })}
-            </div>
+            <SapDocumentFlowVisual
+              track={currentTrack}
+              activeStepIdx={activeStepIdx}
+              completedSteps={progress.sapStepsCompleted}
+              onSelectStep={(idx) =>
+                setStepIdxByTrack((prev) => ({ ...prev, [currentTrack.id]: idx }))
+              }
+            />
           </div>
 
           {/* Fiori Horizon Simulated Transaction Screen */}
@@ -253,10 +240,10 @@ export function ModuleSapLab() {
           <div className="grid gap-6 lg:grid-cols-12">
             <div className="surface-card lg:col-span-8 rounded-2xl overflow-hidden">
               {/* Simulated Fiori Top Shell */}
-              <div className="flex items-center justify-between border-b border-white/10 bg-[#142325] px-5 py-3 text-white">
+              <div className="flex items-center justify-between border-b border-white/10 bg-[#142325] px-5 py-3 text-white dark:bg-[#0B1517]">
                 <div className="flex items-center gap-2.5 text-xs">
-                  <Terminal className="h-4 w-4 text-indigo-400" />
-                  <span className="font-mono font-bold text-indigo-300">{activeStep.tcode}</span>
+                  <Terminal className="h-4 w-4 text-teal-400" />
+                  <span className="font-mono font-bold text-teal-300">{activeStep.tcode}</span>
                   <span className="text-slate-400">|</span>
                   <span className="font-medium">{activeStep.fioriApp}</span>
                 </div>
@@ -265,18 +252,22 @@ export function ModuleSapLab() {
 
               <form onSubmit={handleExecuteTransaction} className="p-6 space-y-5">
                 <div>
-                  <h4 className="font-display text-lg font-bold text-slate-900">
+                  <h4 className="font-display text-lg font-bold text-slate-900 dark:text-white">
                     {activeStep.title}
                   </h4>
-                  <p className="mt-1 text-sm text-slate-600">{activeStep.purpose}</p>
-                  <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-                    <span className="font-semibold text-slate-900">Beginner Context: </span>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                    {activeStep.purpose}
+                  </p>
+                  <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 dark:border-[#243B3F] dark:bg-[#152528] dark:text-slate-300">
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      Beginner Context:{' '}
+                    </span>
                     {activeStep.beginnerNote}
                   </p>
                 </div>
 
-                {guidedMode && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-xs text-indigo-950">
+                <AnimatedReveal show={guidedMode}>
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-xs text-indigo-950 dark:border-teal-800/60 dark:bg-teal-950/40 dark:text-teal-100">
                     <span>
                       <span className="font-semibold">Guided Hint: </span>
                       {activeStep.hint}
@@ -284,12 +275,12 @@ export function ModuleSapLab() {
                     <button
                       type="button"
                       onClick={handleAutoFillGuided}
-                      className="rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 whitespace-nowrap"
+                      className="rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 whitespace-nowrap dark:border-teal-700/60 dark:bg-[#152528] dark:text-teal-300 dark:hover:bg-[#1C3034]"
                     >
                       Auto-Fill Sample Data
                     </button>
                   </div>
-                )}
+                </AnimatedReveal>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   {activeStep.fields.map((field) => {
@@ -298,7 +289,7 @@ export function ModuleSapLab() {
                       <div key={field.key}>
                         <label
                           htmlFor={`sap-${activeStep.id}-${field.key}`}
-                          className="block text-xs font-semibold text-slate-700"
+                          className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
                         >
                           {field.label}
                         </label>
@@ -309,7 +300,7 @@ export function ModuleSapLab() {
                             onChange={(e) =>
                               handleFieldChange(activeStep.id, field.key, e.target.value)
                             }
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-[#2C464B] dark:bg-[#0D1A1C] dark:text-slate-100 dark:focus:border-teal-400"
                           >
                             <option value="">-- Select Value --</option>
                             {field.options.map((opt) => (
@@ -327,22 +318,24 @@ export function ModuleSapLab() {
                               handleFieldChange(activeStep.id, field.key, e.target.value)
                             }
                             placeholder={field.placeholder}
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-[#2C464B] dark:bg-[#0D1A1C] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-400"
                           />
                         )}
-                        <p className="mt-1 text-[11px] text-slate-500">{field.helperText}</p>
+                        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                          {field.helperText}
+                        </p>
                       </div>
                     );
                   })}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                  <div className="text-xs text-slate-500">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-[#213538]">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
                     Click <GlossaryTerm term={activeStep.tcode} /> for glossary reference
                   </div>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 whitespace-nowrap dark:bg-teal-600 dark:hover:bg-teal-500"
                   >
                     <Play className="h-3.5 w-3.5" />
                     Execute {activeStep.tcode} (Post Document)
@@ -350,58 +343,64 @@ export function ModuleSapLab() {
                 </div>
 
                 {/* SAP Execution Feedback & Mentor Breakdown */}
-                {stepStatus[activeStep.id] && (
-                  <div
-                    className={`rounded-xl border p-4 text-xs leading-relaxed ${
-                      stepStatus[activeStep.id].passed
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
-                        : 'border-rose-200 bg-rose-50 text-rose-950'
-                    }`}
-                  >
-                    <p className="font-mono font-bold">{stepStatus[activeStep.id].message}</p>
-                    {stepStatus[activeStep.id].passed && (
-                      <>
-                        <p className="mt-1.5">
-                          <span className="font-semibold">Step-by-Step Mentor Breakdown: </span>
-                          {activeStep.mentorBreakdown}
-                        </p>
-                        {activeStepIdx < currentTrack.steps.length - 1 && (
-                          <div className="mt-3 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setStepIdxByTrack((prev) => ({
-                                  ...prev,
-                                  [currentTrack.id]: activeStepIdx + 1,
-                                }))
-                              }
-                              className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                            >
-                              Next SAP Step
-                              <ArrowRight className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                )}
+                <AnimatedReveal show={Boolean(stepStatus[activeStep.id])}>
+                  {stepStatus[activeStep.id] && (
+                    <div
+                      className={`rounded-xl border p-4 text-xs leading-relaxed ${
+                        stepStatus[activeStep.id].passed
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-800/70 dark:bg-emerald-950/45 dark:text-emerald-100'
+                          : 'border-rose-200 bg-rose-50 text-rose-950 dark:border-rose-800/70 dark:bg-rose-950/45 dark:text-rose-100'
+                      }`}
+                    >
+                      <p className="font-mono font-bold">{stepStatus[activeStep.id].message}</p>
+                      {stepStatus[activeStep.id].passed && (
+                        <>
+                          <p className="mt-1.5">
+                            <span className="font-semibold">Step-by-Step Mentor Breakdown: </span>
+                            {activeStep.mentorBreakdown}
+                          </p>
+                          {activeStepIdx < currentTrack.steps.length - 1 && (
+                            <div className="mt-3 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setStepIdxByTrack((prev) => ({
+                                    ...prev,
+                                    [currentTrack.id]: activeStepIdx + 1,
+                                  }))
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-teal-600 dark:hover:bg-teal-500"
+                              >
+                                Next SAP Step
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </AnimatedReveal>
               </form>
             </div>
 
             {/* Right: Stock Types / Status Reference Panel */}
-            <div className="lg:col-span-4 rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-              <h4 className="font-display text-sm font-bold text-slate-900">
+            <div className="surface-card lg:col-span-4 rounded-2xl p-5 space-y-4">
+              <h4 className="font-display text-sm font-bold text-slate-900 dark:text-white">
                 {currentTrack.name} Core Concepts & Statuses
               </h4>
               <div className="space-y-3">
                 {currentTrack.stockOrStatusConcepts.map((c) => (
                   <div
                     key={c.label}
-                    className="rounded-lg border border-slate-200 bg-slate-50 p-3"
+                    className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-[#243B3F] dark:bg-[#152528]"
                   >
-                    <p className="font-mono text-xs font-bold text-slate-900">{c.label}</p>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">{c.detail}</p>
+                    <p className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+                      {c.label}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                      {c.detail}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -415,20 +414,22 @@ export function ModuleSapLab() {
       {activeTab === 'drills' && (
         <div className="space-y-6">
           {/* Timed T-Code Flash Drill */}
-          <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div className="surface-card rounded-2xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4 dark:border-[#213538]">
               <div>
-                <h3 className="font-display text-lg font-bold text-slate-900">
+                <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
                   Timed SAP T-Code Rapid Flash Drill (10 Questions · 90 Seconds)
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Build instant T-code recall for interviews. Best Score:{' '}
-                  <strong className="font-mono text-indigo-700">{progress.sapFlashBestScore}%</strong>
+                  <strong className="font-mono text-indigo-700 dark:text-teal-300">
+                    {progress.sapFlashBestScore}%
+                  </strong>
                 </p>
               </div>
               <div className="flex items-center gap-3">
                 {flashActive && (
-                  <span className="inline-flex items-center gap-1 font-mono text-sm font-bold text-amber-700 tabular-nums">
+                  <span className="inline-flex items-center gap-1 font-mono text-sm font-bold text-amber-700 dark:text-amber-400 tabular-nums">
                     <Clock className="h-4 w-4" />
                     {flashTimeLeft}s
                   </span>
@@ -436,7 +437,7 @@ export function ModuleSapLab() {
                 <button
                   type="button"
                   onClick={startFlashDrill}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-600 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-600 whitespace-nowrap dark:bg-teal-600 dark:hover:bg-teal-500"
                 >
                   {flashActive ? <RotateCcw className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                   {flashActive ? 'Restart Drill' : 'Start 90-Second Drill'}
@@ -445,128 +446,152 @@ export function ModuleSapLab() {
             </div>
 
             {flashActive && !flashFinished && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between text-xs text-slate-500">
-                  <span>
-                    Question {flashIdx + 1} of {SAP_FLASH_CARDS.length} · Module{' '}
-                    {SAP_FLASH_CARDS[flashIdx].module}
-                  </span>
-                  <span className="font-mono font-semibold text-slate-800">
-                    Score: {flashScore}/{SAP_FLASH_CARDS.length}
-                  </span>
-                </div>
-                <p className="font-display text-base font-bold text-slate-900">
-                  {SAP_FLASH_CARDS[flashIdx].question}
-                </p>
-
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  {SAP_FLASH_CARDS[flashIdx].options.map((opt, idx) => {
-                    const isPicked = flashPicked === idx;
-                    const isCorrect = idx === SAP_FLASH_CARDS[flashIdx].correctIndex;
-                    let cls = 'border-slate-200 bg-white hover:border-indigo-400';
-                    if (flashPicked !== null) {
-                      if (isCorrect) cls = 'border-emerald-500 bg-emerald-50 text-emerald-950';
-                      else if (isPicked) cls = 'border-rose-400 bg-rose-50 text-rose-950';
-                      else cls = 'border-slate-200 bg-slate-50 opacity-60';
-                    }
-                    return (
-                      <button
-                        key={opt}
-                        type="button"
-                        disabled={flashPicked !== null}
-                        onClick={() => handleFlashPick(idx)}
-                        className={`rounded-lg border px-4 py-3 text-left font-mono text-sm font-bold transition-colors ${cls}`}
-                      >
-                        {opt}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {flashPicked !== null && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs">
-                    <span className="text-slate-700">{SAP_FLASH_CARDS[flashIdx].explanation}</span>
-                    <button
-                      type="button"
-                      onClick={handleFlashNext}
-                      className="rounded-lg bg-indigo-600 px-3.5 py-1.5 font-semibold text-white hover:bg-indigo-700 whitespace-nowrap"
-                    >
-                      {flashIdx < SAP_FLASH_CARDS.length - 1 ? 'Next Card →' : 'Finish Drill'}
-                    </button>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={flashIdx}
+                  initial={{ opacity: 0, x: 24, scale: 0.985 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, x: -24, scale: 0.985 }}
+                  transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+                  className="space-y-4"
+                >
+                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                    <span>
+                      Question {flashIdx + 1} of {SAP_FLASH_CARDS.length} · Module{' '}
+                      {SAP_FLASH_CARDS[flashIdx].module}
+                    </span>
+                    <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                      Score: {flashScore}/{SAP_FLASH_CARDS.length}
+                    </span>
                   </div>
-                )}
-              </div>
+                  <p className="font-display text-base font-bold text-slate-900 dark:text-white">
+                    {SAP_FLASH_CARDS[flashIdx].question}
+                  </p>
+
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {SAP_FLASH_CARDS[flashIdx].options.map((opt, idx) => {
+                      const isPicked = flashPicked === idx;
+                      const isCorrect = idx === SAP_FLASH_CARDS[flashIdx].correctIndex;
+                      let cls =
+                        'border-slate-200 bg-white text-slate-900 hover:border-indigo-400 dark:border-[#2A4448] dark:bg-[#152528] dark:text-slate-100 dark:hover:border-teal-400';
+                      if (flashPicked !== null) {
+                        if (isCorrect) {
+                          cls =
+                            'border-emerald-500 bg-emerald-50 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-100';
+                        } else if (isPicked) {
+                          cls =
+                            'border-rose-400 bg-rose-50 text-rose-950 dark:border-rose-500 dark:bg-rose-950/50 dark:text-rose-100';
+                        } else {
+                          cls =
+                            'border-slate-200 bg-slate-50 opacity-60 dark:border-[#213538] dark:bg-[#0E1A1C]';
+                        }
+                      }
+                      return (
+                        <motion.button
+                          key={opt}
+                          type="button"
+                          whileHover={flashPicked === null ? { y: -1 } : undefined}
+                          whileTap={flashPicked === null ? { scale: 0.98 } : undefined}
+                          transition={SPRING_BOUNCY}
+                          disabled={flashPicked !== null}
+                          onClick={() => handleFlashPick(idx)}
+                          className={`rounded-lg border px-4 py-3 text-left font-mono text-sm font-bold transition-colors ${cls}`}
+                        >
+                          {opt}
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+
+                  <AnimatedReveal show={flashPicked !== null}>
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs dark:border-[#243B3F] dark:bg-[#152528]">
+                      <span className="text-slate-700 dark:text-slate-200">
+                        {SAP_FLASH_CARDS[flashIdx].explanation}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleFlashNext}
+                        className="rounded-lg bg-indigo-600 px-3.5 py-1.5 font-semibold text-white hover:bg-indigo-700 whitespace-nowrap dark:bg-teal-600 dark:hover:bg-teal-500"
+                      >
+                        {flashIdx < SAP_FLASH_CARDS.length - 1 ? 'Next Card →' : 'Finish Drill'}
+                      </button>
+                    </div>
+                  </AnimatedReveal>
+                </motion.div>
+              </AnimatePresence>
             )}
 
-            {flashFinished && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
+            <AnimatedReveal show={flashFinished}>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950 dark:border-emerald-800/70 dark:bg-emerald-950/45 dark:text-emerald-100">
                 <p className="font-bold">
                   Flash Drill Complete! You scored {flashScore}/{SAP_FLASH_CARDS.length} (
                   {Math.round((flashScore / SAP_FLASH_CARDS.length) * 100)}%).
                 </p>
               </div>
-            )}
+            </AnimatedReveal>
           </div>
 
           {/* Hands-On SAP Error Troubleshooting Tickets */}
           <div className="space-y-4">
             <div>
-              <h3 className="font-display text-lg font-bold text-slate-900">
+              <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
                 Hands-On SAP Support & Error Troubleshooting Tickets (+40 XP Each)
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Diagnose real SAP S/4HANA blocks (MIGO tolerance, VA01 ATP zero-stock, VL06O stuck delivery, MD04 Exception 10).
               </p>
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <StaggerGroup className="grid gap-4 lg:grid-cols-2" stagger={0.05}>
               {SAP_ERROR_TICKETS.map((ticket) => {
                 const pickedId = ticketPicks[ticket.id];
                 const pickedOpt = ticket.options.find((o) => o.id === pickedId);
                 const resolved = progress.sapTicketsResolved[ticket.id];
 
                 return (
-                  <div
+                  <StaggerItem
                     key={ticket.id}
-                    className="rounded-xl border border-slate-200 bg-white p-5 space-y-4"
+                    className="surface-card rounded-2xl p-5 space-y-4"
                   >
-                    <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3 dark:border-[#213538]">
                       <div>
-                        <p className="font-mono text-xs text-slate-500">
+                        <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
                           {ticket.ticketNumber} · {ticket.module} · {ticket.tcode}
                         </p>
-                        <h4 className="mt-1 font-display text-sm font-bold text-rose-700 inline-flex items-center gap-1.5">
+                        <h4 className="mt-1 font-display text-sm font-bold text-rose-700 dark:text-rose-400 inline-flex items-center gap-1.5">
                           <AlertTriangle className="h-4 w-4 shrink-0" />
                           {ticket.errorCode}
                         </h4>
                       </div>
                       {resolved && (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 shrink-0">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                           <CheckCircle2 className="h-4 w-4" />
                           Resolved
                         </span>
                       )}
                     </div>
 
-                    <p className="text-xs leading-relaxed text-slate-700">{ticket.symptom}</p>
+                    <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                      {ticket.symptom}
+                    </p>
 
-                    <dl className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5 text-xs">
+                    <dl className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5 text-xs dark:border-[#243B3F] dark:bg-[#152528]">
                       {ticket.screenData.map((row) => (
                         <div key={row.label} className="flex justify-between gap-3">
-                          <dt className="text-slate-500">{row.label}</dt>
-                          <dd className="font-mono font-semibold text-slate-900 text-right">
+                          <dt className="text-slate-500 dark:text-slate-400">{row.label}</dt>
+                          <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100 text-right">
                             {row.value}
                           </dd>
                         </div>
                       ))}
                     </dl>
 
-                    {guidedMode && !pickedOpt && (
-                      <p className="text-[11px] text-indigo-700">
+                    <AnimatedReveal show={guidedMode && !pickedOpt}>
+                      <p className="text-[11px] text-indigo-700 dark:text-teal-300">
                         <span className="font-semibold">Hint: </span>
                         {ticket.hint}
                       </p>
-                    )}
+                    </AnimatedReveal>
 
                     <div className="space-y-2">
                       {ticket.options.map((opt) => {
@@ -581,47 +606,49 @@ export function ModuleSapLab() {
                             }}
                             className={`flex w-full items-start gap-2 rounded-lg border p-3 text-left text-xs transition-colors ${
                               isChosen && opt.isCorrect
-                                ? 'border-emerald-500 bg-emerald-50 text-emerald-950 font-semibold'
+                                ? 'border-emerald-500 bg-emerald-50 text-emerald-950 font-semibold dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-100'
                                 : isChosen
-                                ? 'border-rose-400 bg-rose-50 text-rose-950'
-                                : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300'
+                                ? 'border-rose-400 bg-rose-50 text-rose-950 dark:border-rose-500 dark:bg-rose-950/50 dark:text-rose-100'
+                                : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 dark:border-[#2A4448] dark:bg-[#152528] dark:text-slate-200 dark:hover:border-teal-400'
                             }`}
                           >
-                            <Wrench className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <Wrench className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
                             <span>{opt.label}</span>
                           </button>
                         );
                       })}
                     </div>
 
-                    {pickedOpt && (
-                      <div
-                        className={`rounded-lg border p-3 text-xs leading-relaxed ${
-                          pickedOpt.isCorrect
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
-                            : 'border-rose-200 bg-rose-50 text-rose-950'
-                        }`}
-                      >
-                        <div className="flex items-center gap-1.5 font-bold">
-                          {pickedOpt.isCorrect ? (
-                            <>
-                              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                              Ticket Closed Cleanly!
-                            </>
-                          ) : (
-                            <>
-                              <XCircle className="h-4 w-4 text-rose-600" />
-                              Try Again — Mentor Diagnosis:
-                            </>
-                          )}
+                    <AnimatedReveal show={Boolean(pickedOpt)}>
+                      {pickedOpt && (
+                        <div
+                          className={`rounded-lg border p-3 text-xs leading-relaxed ${
+                            pickedOpt.isCorrect
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-800/70 dark:bg-emerald-950/45 dark:text-emerald-100'
+                              : 'border-rose-200 bg-rose-50 text-rose-950 dark:border-rose-800/70 dark:bg-rose-950/45 dark:text-rose-100'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 font-bold">
+                            {pickedOpt.isCorrect ? (
+                              <>
+                                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                                Ticket Closed Cleanly!
+                              </>
+                            ) : (
+                              <>
+                                <XCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+                                Try Again — Mentor Diagnosis:
+                              </>
+                            )}
+                          </div>
+                          <p className="mt-1">{pickedOpt.mentorFeedback}</p>
                         </div>
-                        <p className="mt-1">{pickedOpt.mentorFeedback}</p>
-                      </div>
-                    )}
-                  </div>
+                      )}
+                    </AnimatedReveal>
+                  </StaggerItem>
                 );
               })}
-            </div>
+            </StaggerGroup>
           </div>
         </div>
       )}

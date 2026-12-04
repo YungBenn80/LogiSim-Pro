@@ -18,7 +18,14 @@ import { ALL_SCENARIOS } from '../data/scenarios';
 import { ERP_ORDER_QUEUE } from '../data/erpSandbox';
 import { SAP_TRACKS } from '../data/sapLab';
 import { COMPETENCY_META } from '../data/roadmap';
-import { EASE_OUT_EXPO, ReadinessRing } from './MotionPrimitives';
+import {
+  AnimatedNumber,
+  EASE_OUT_EXPO,
+  ReadinessRing,
+  StaggerGroup,
+  StaggerItem,
+} from './MotionPrimitives';
+import { SCENE_ASSETS } from './SupplyChainVisuals';
 import type { CompetencyKey, ModuleId } from '../types';
 
 export function DashboardHome() {
@@ -87,7 +94,7 @@ export function DashboardHome() {
       id: 'labs',
       code: 'Module A',
       title: 'Concept & Formula Mastery Labs',
-      description: 'EOQ, ROP, Safety Stock, Dim Weight, 20ft/40ft Containers, 11 Incoterms 2020, OTIF, TCO & Bullwhip.',
+      description: 'EOQ, ROP, Safety Stock, Demand Forecasting, Turnover, Dim Weight, 11 Incoterms 2020, OTIF & TCO.',
       stat: `${Object.values(progress.completedFormulaQuizzes).filter(Boolean).length}/15 quizzes`,
       icon: Calculator,
     },
@@ -135,257 +142,287 @@ export function DashboardHome() {
 
   return (
     <div className="space-y-8">
-      {/* Primary Hero Anchor: Soft Architectural Command Surface */}
-      <section className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-[#FCFDFD] via-[#F4F9F8] to-[#E5F1EE] p-6 shadow-[0_2px_4px_rgba(20,34,35,0.03),0_14px_34px_-16px_rgba(15,118,110,0.14)] lg:p-8">
-        {/* Subtle decorative maritime route contour lines (atmospheric craft, low opacity) */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 600 260"
-          fill="none"
-          className="pointer-events-none absolute -right-12 -top-8 h-72 w-[460px] text-indigo-700/[0.06]"
-        >
-          <path
-            d="M20 220 C140 160, 210 60, 380 95 C470 112, 530 65, 590 25"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeDasharray="6 6"
-          />
-          <path
-            d="M40 250 C190 190, 260 120, 420 145 C500 158, 550 115, 595 85"
-            stroke="currentColor"
-            strokeWidth="1.5"
-          />
-          <circle cx="380" cy="95" r="5" fill="currentColor" />
-          <circle cx="192" cy="135" r="4" fill="currentColor" />
-          <circle cx="515" cy="68" r="4" fill="currentColor" />
-        </svg>
-
-        <div className="relative z-10 grid gap-6 lg:grid-cols-12 lg:items-center">
-          <div className="min-w-0 lg:col-span-8 space-y-3.5">
-            <p className="text-xs font-semibold text-indigo-700">
-              Zero-to-Job-Ready Supply Chain Simulator · 100% Offline Ready
-            </p>
-            <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-              Build real Day-1 operations muscle before your first shift
-            </h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-slate-600">
-              Designed for graduates with zero prior industry experience. Click any dashed term like{' '}
-              <GlossaryTerm term="OTIF" />, <GlossaryTerm term="Incoterms CIF" />,{' '}
-              <GlossaryTerm term="MIGO" />, or <GlossaryTerm term="ATP" /> for instant plain-English
-              context, then practice realistic decisions with Guided Hints and Mentor Breakdowns.
-            </p>
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setActiveModule(readiness.nextRecommendedAction.moduleTarget)}
-                className="group inline-flex max-w-full items-center gap-2 rounded-xl bg-gradient-to-b from-indigo-500 to-indigo-600 px-4.5 py-2.5 text-left text-sm font-semibold text-white shadow-[0_6px_18px_-6px_rgba(15,118,110,0.6)] hover:from-indigo-600 hover:to-indigo-700 hover:shadow-[0_10px_24px_-6px_rgba(15,118,110,0.7)] sm:whitespace-nowrap"
-              >
-                <span>{readiness.nextRecommendedAction.title}</span>
-                <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  openAiMentorWithPrompt(
-                    'I am a fresh logistics graduate with zero prior industry experience. Give me a quick Day-1 orientation on the top 5 things I should master first.'
-                  )
-                }
-                className="inline-flex max-w-full items-center gap-2 rounded-xl border border-slate-200/90 bg-white/90 px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-2xs backdrop-blur-xs hover:border-indigo-300 hover:bg-white hover:text-slate-900 sm:whitespace-nowrap"
-              >
-                <BookOpen className="h-4 w-4 shrink-0 text-indigo-600" />
-                <span>Ask AI Director Mentor</span>
-              </button>
+      {/* Primary Hero Anchor: Soft Architectural Command Surface with Bespoke Supply Chain Visual */}
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.32, ease: EASE_OUT_EXPO }}
+        className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-[#FCFDFD] via-[#F4F9F8] to-[#E5F1EE] p-6 shadow-[0_2px_4px_rgba(20,34,35,0.03),0_14px_34px_-16px_rgba(15,118,110,0.14)] dark:border-[#243B3F] dark:from-[#122225] dark:via-[#111E21] dark:to-[#0E2627] dark:shadow-[0_18px_42px_-16px_rgba(0,0,0,0.65)] lg:p-7"
+      >
+        <div className="grid gap-6 lg:grid-cols-12 lg:items-stretch">
+          <div className="min-w-0 lg:col-span-7 flex flex-col justify-between space-y-5">
+            <div className="space-y-3">
+              <p className="text-xs font-semibold text-indigo-700 dark:text-teal-300">
+                Zero-to-Job-Ready Supply Chain Simulator · 100% Offline Ready
+              </p>
+              <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                Build real Day-1 operations muscle before your first shift
+              </h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                Designed for graduates with zero prior industry experience. Click any dashed term like{' '}
+                <GlossaryTerm term="OTIF" />, <GlossaryTerm term="Incoterms CIF" />,{' '}
+                <GlossaryTerm term="MIGO" />, or <GlossaryTerm term="ATP" /> for instant plain-English
+                context, then practice realistic visual labs and simulations.
+              </p>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveModule(readiness.nextRecommendedAction.moduleTarget)}
+                  className="group inline-flex max-w-full items-center gap-2 rounded-xl bg-gradient-to-b from-indigo-500 to-indigo-600 px-4.5 py-2.5 text-left text-sm font-semibold text-white shadow-[0_6px_18px_-6px_rgba(15,118,110,0.6)] hover:from-indigo-600 hover:to-indigo-700 hover:shadow-[0_10px_24px_-6px_rgba(15,118,110,0.7)] sm:whitespace-nowrap"
+                >
+                  <span>{readiness.nextRecommendedAction.title}</span>
+                  <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openAiMentorWithPrompt(
+                      'I am a fresh logistics graduate with zero prior industry experience. Give me a quick Day-1 orientation on the top 5 things I should master first.'
+                    )
+                  }
+                  className="inline-flex max-w-full items-center gap-2 rounded-xl border border-slate-200/90 bg-white/90 px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-2xs backdrop-blur-xs hover:border-indigo-300 hover:bg-white hover:text-slate-900 dark:border-[#2B4448] dark:bg-[#16272A]/90 dark:text-slate-200 dark:hover:border-teal-500/50 dark:hover:bg-[#1B3034] dark:hover:text-white sm:whitespace-nowrap"
+                >
+                  <BookOpen className="h-4 w-4 shrink-0 text-indigo-600 dark:text-teal-400" />
+                  <span>Ask AI Director Mentor</span>
+                </button>
+              </div>
             </div>
-          </div>
 
-          {/* Elevated Readiness Ring Card */}
-          <div className="lg:col-span-4 rounded-2xl border border-slate-200/80 bg-white/90 p-5 shadow-[0_8px_24px_-12px_rgba(20,34,35,0.1)] backdrop-blur-xs">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-500">Career Readiness Score</span>
-              <span className="font-mono font-semibold text-indigo-700 tabular-nums">
-                Lvl {xpInfo.level} · {progress.xp} XP
-              </span>
-            </div>
-            <div className="mt-4 flex items-center gap-4">
-              <ReadinessRing percentage={readiness.overallScore} size={74} strokeWidth={7} />
-              <div className="min-w-0">
-                <p className="font-display text-base font-bold text-slate-900 leading-snug">
-                  {readiness.levelTitle}
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  <span className="font-semibold text-slate-800">Next Focus:</span>{' '}
+            {/* Compact Readiness Strip inside Left Column */}
+            <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200/80 bg-white/85 px-4 py-3 backdrop-blur-xs dark:border-[#253C40] dark:bg-[#0D1A1C]/80">
+              <ReadinessRing percentage={readiness.overallScore} size={58} strokeWidth={6} />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-display font-bold text-slate-900 dark:text-white">
+                    {readiness.levelTitle}
+                  </span>
+                  <span className="font-mono font-semibold text-indigo-700 dark:text-teal-300 tabular-nums">
+                    Lvl {xpInfo.level} · <AnimatedNumber value={progress.xp} suffix=" XP" />
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                  <span className="font-semibold text-slate-800 dark:text-slate-100">Next Focus:</span>{' '}
                   {readiness.nextRecommendedAction.reason}
                 </p>
               </div>
             </div>
           </div>
-        </div>
-      </section>
 
-      {/* 4-Metric Full-Width Operational Strip */}
-      <section aria-label="Progress summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="surface-card rounded-2xl p-4.5">
-          <p className="text-xs font-medium text-slate-500">Crisis Scenarios Solved</p>
-          <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-            {scenariosCompleted} <span className="text-sm font-normal text-slate-400">/ 20</span>
-          </p>
-          <p className="mt-1 text-xs text-slate-500">Beginner, Intermediate & Managerial</p>
+          {/* Right Column: Bespoke Isometric Supply Chain Network Visual */}
+          <div className="group lg:col-span-5 relative min-h-[220px] overflow-hidden rounded-xl border border-slate-200/80 bg-[#142325] dark:border-[#2A4246]">
+            <img
+              src={SCENE_ASSETS.hero.src}
+              alt={SCENE_ASSETS.hero.alt}
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.035]"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0D1A1C]/85 via-[#0D1A1C]/15 to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-teal-200">
+                Live Operations Network
+              </p>
+              <p className="mt-0.5 font-display text-sm font-bold leading-snug">
+                Port · Warehouse · Intermodal Freight · Air Cargo
+              </p>
+            </div>
+          </div>
         </div>
+      </motion.section>
 
-        <div className="surface-card rounded-2xl p-4.5">
-          <p className="text-xs font-medium text-slate-500">ERP Queue Audited</p>
-          <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-            {erpDone} <span className="text-sm font-normal text-slate-400">/ 20 orders</span>
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            CSV Triage Lab: {progress.csvTriageCompleted ? 'Completed' : 'Pending'}
-          </p>
-        </div>
+      {/* 4-Metric Full-Width Operational Strip with Staggered Lift */}
+      <StaggerGroup
+        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        stagger={0.055}
+        delay={0.04}
+      >
+        <StaggerItem>
+          <div className="surface-card surface-card-interactive rounded-2xl p-4.5">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Crisis Scenarios Solved</p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+              <AnimatedNumber value={scenariosCompleted} />{' '}
+              <span className="text-sm font-normal text-slate-400 dark:text-slate-500">/ 20</span>
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Beginner, Intermediate &amp; Managerial</p>
+          </div>
+        </StaggerItem>
 
-        <div className="surface-card rounded-2xl p-4.5">
-          <p className="text-xs font-medium text-slate-500">SAP S/4HANA Workflows</p>
-          <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-            {sapStepsDone} <span className="text-sm font-normal text-slate-400">/ {sapStepsTotal} steps</span>
-          </p>
-          <p className="mt-1 text-xs text-slate-500">MM, SD, EWM, TM & Tickets</p>
-        </div>
+        <StaggerItem>
+          <div className="surface-card surface-card-interactive rounded-2xl p-4.5">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">ERP Queue Audited</p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+              <AnimatedNumber value={erpDone} />{' '}
+              <span className="text-sm font-normal text-slate-400 dark:text-slate-500">/ 20 orders</span>
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              CSV Triage Lab: {progress.csvTriageCompleted ? 'Completed' : 'Pending'}
+            </p>
+          </div>
+        </StaggerItem>
 
-        <div className="surface-card rounded-2xl p-4.5">
-          <p className="text-xs font-medium text-slate-500">30-Day Study Plan</p>
-          <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-            {roadmapDone} <span className="text-sm font-normal text-slate-400">/ 30 days</span>
-          </p>
-          <p className="mt-1 text-xs text-slate-500">Saved locally in browser</p>
-        </div>
-      </section>
+        <StaggerItem>
+          <div className="surface-card surface-card-interactive rounded-2xl p-4.5">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">SAP S/4HANA Workflows</p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+              <AnimatedNumber value={sapStepsDone} />{' '}
+              <span className="text-sm font-normal text-slate-400 dark:text-slate-500">/ {sapStepsTotal} steps</span>
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">MM, SD, EWM, TM &amp; Tickets</p>
+          </div>
+        </StaggerItem>
+
+        <StaggerItem>
+          <div className="surface-card surface-card-interactive rounded-2xl p-4.5">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">30-Day Study Plan</p>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+              <AnimatedNumber value={roadmapDone} />{' '}
+              <span className="text-sm font-normal text-slate-400 dark:text-slate-500">/ 30 days</span>
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Saved locally in browser</p>
+          </div>
+        </StaggerItem>
+      </StaggerGroup>
 
       {/* "Day 1 on the Job" Guided Path */}
       <section className="surface-card rounded-2xl p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 dark:border-[#213538]">
           <div>
-            <h3 className="font-display text-lg font-bold text-slate-900">
+            <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
               “Day 1 on the Job” Start Here Path
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Follow these four milestones in order if you have never worked inside a supply chain team before.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setActiveModule('readiness')}
-            className="text-xs font-semibold text-indigo-700 hover:text-indigo-900 whitespace-nowrap"
+            className="text-xs font-semibold text-indigo-700 hover:text-indigo-900 dark:text-teal-300 dark:hover:text-teal-200 whitespace-nowrap"
           >
             View full 30-day plan →
           </button>
         </div>
 
-        <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <StaggerGroup className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-4" stagger={0.05}>
           {dayOneSteps.map((item) => (
-            <button
-              key={item.step}
-              type="button"
-              onClick={() => setActiveModule(item.target)}
-              className="group flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/75 p-4 text-left hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-white hover:shadow-[0_10px_24px_-12px_rgba(15,118,110,0.2)]"
-            >
-              <div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-semibold text-indigo-700">{item.step}</span>
-                  {item.done ? (
-                    <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Complete
+            <StaggerItem key={item.step}>
+              <button
+                type="button"
+                onClick={() => setActiveModule(item.target)}
+                className="group flex h-full w-full flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/75 p-4 text-left hover:-translate-y-1 hover:border-indigo-300 hover:bg-white hover:shadow-[0_12px_26px_-12px_rgba(15,118,110,0.22)] dark:border-[#243B3F] dark:bg-[#17282B]/80 dark:hover:border-teal-500/50 dark:hover:bg-[#1B3034]"
+              >
+                <div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono font-semibold text-indigo-700 dark:text-teal-300">
+                      {item.step}
                     </span>
-                  ) : (
-                    <span className="text-slate-400">Start</span>
-                  )}
+                    {item.done ? (
+                      <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Complete
+                      </span>
+                    ) : (
+                      <span className="text-slate-400 dark:text-slate-500">Start</span>
+                    )}
+                  </div>
+                  <h4 className="mt-2 font-display text-sm font-bold text-slate-900 group-hover:text-indigo-700 dark:text-slate-100 dark:group-hover:text-teal-300">
+                    {item.title}
+                  </h4>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    {item.desc}
+                  </p>
                 </div>
-                <h4 className="mt-2 font-display text-sm font-bold text-slate-900 group-hover:text-indigo-700">
-                  {item.title}
-                </h4>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{item.desc}</p>
-              </div>
-              <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600">
-                Open module{' '}
-                <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
-              </span>
-            </button>
+                <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-teal-400">
+                  Open module{' '}
+                  <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
+                </span>
+              </button>
+            </StaggerItem>
           ))}
-        </div>
+        </StaggerGroup>
       </section>
 
       {/* All 7 Modules Directory + Live Competency Bars */}
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="lg:col-span-8 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="font-display text-lg font-bold text-slate-900">All 7 Training Modules</h3>
-            <span className="text-xs text-slate-500">Click any workspace to launch</span>
+            <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+              All 7 Training Modules
+            </h3>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Click any workspace to launch
+            </span>
           </div>
 
-          <div className="grid gap-3.5 sm:grid-cols-2">
+          <StaggerGroup className="grid gap-3.5 sm:grid-cols-2" stagger={0.04}>
             {moduleCards.map((card) => {
               const Icon = card.icon;
               return (
-                <button
-                  key={card.id}
-                  type="button"
-                  onClick={() => setActiveModule(card.id)}
-                  className="surface-card surface-card-interactive group flex flex-col justify-between rounded-2xl p-4.5 text-left"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-                      <span className="inline-flex items-center gap-2 font-semibold text-slate-700">
-                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100 transition-colors group-hover:bg-indigo-600 group-hover:text-white">
-                          <Icon className="h-3.5 w-3.5" />
+                <StaggerItem key={card.id}>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModule(card.id)}
+                    className="surface-card surface-card-interactive group flex h-full w-full flex-col justify-between rounded-2xl p-4.5 text-left"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <span className="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100 transition-all duration-200 group-hover:scale-105 group-hover:bg-indigo-600 group-hover:text-white dark:bg-teal-950/80 dark:text-teal-300 dark:ring-teal-800/70 dark:group-hover:bg-teal-600 dark:group-hover:text-white">
+                            <Icon className="h-3.5 w-3.5" />
+                          </span>
+                          {card.code}
                         </span>
-                        {card.code}
-                      </span>
-                      <span className="font-mono tabular-nums text-slate-500">{card.stat}</span>
+                        <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                          {card.stat}
+                        </span>
+                      </div>
+                      <h4 className="mt-3 font-display text-sm font-bold text-slate-900 group-hover:text-indigo-700 dark:text-slate-100 dark:group-hover:text-teal-300">
+                        {card.title}
+                      </h4>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                        {card.description}
+                      </p>
                     </div>
-                    <h4 className="mt-3 font-display text-sm font-bold text-slate-900 group-hover:text-indigo-700">
-                      {card.title}
-                    </h4>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                      {card.description}
-                    </p>
-                  </div>
-                </button>
+                  </button>
+                </StaggerItem>
               );
             })}
-          </div>
+          </StaggerGroup>
         </section>
 
         <section className="surface-card lg:col-span-4 rounded-2xl p-5">
-          <h3 className="font-display text-base font-bold text-slate-900">
+          <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
             8 Core Job Competencies
           </h3>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Automatically updated from labs, scenarios, ERP & SAP scores.
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            Automatically updated from labs, scenarios, ERP &amp; SAP scores.
           </p>
 
           <div className="mt-4 space-y-3.5">
-            {(Object.keys(COMPETENCY_META) as CompetencyKey[]).map((key) => {
+            {(Object.keys(COMPETENCY_META) as CompetencyKey[]).map((key, idx) => {
               const score = readiness.competencies[key];
               const meta = COMPETENCY_META[key];
               return (
                 <div key={key}>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-700">{meta.shortLabel}</span>
-                    <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      {meta.shortLabel}
+                    </span>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
                       {score}%
                     </span>
                   </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[#1E3135]">
                     <motion.div
                       className={`h-full rounded-full ${
                         score >= 70
-                          ? 'bg-emerald-600'
+                          ? 'bg-emerald-500'
                           : score >= 35
-                          ? 'bg-indigo-600'
-                          : 'bg-slate-400'
+                          ? 'bg-indigo-600 dark:bg-teal-400'
+                          : 'bg-slate-400 dark:bg-slate-500'
                       }`}
-                      initial={false}
+                      initial={{ width: '0%' }}
                       animate={{ width: `${Math.max(3, score)}%` }}
-                      transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+                      transition={{ duration: 0.55, delay: idx * 0.04, ease: EASE_OUT_EXPO }}
                     />
                   </div>
                 </div>

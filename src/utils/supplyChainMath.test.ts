@@ -8,6 +8,8 @@ import {
   calculateProcurementMetrics,
   calculateWarehouseMetrics,
   classifyAbcXyz,
+  generateDemandForecastSeries,
+  generateInventoryTurnoverSeries,
   simulateBullwhip,
 } from './supplyChainMath';
 
@@ -146,3 +148,53 @@ test('Bullwhip Effect shrinks significantly when POS info sharing is enabled', (
   assert.ok(blind[3].orderQty > shared[3].orderQty);
   assert.ok(blind[3].varianceMultiplier > shared[3].varianceMultiplier);
 });
+
+test('Demand forecasting series tracks annual demand and responds to smoothing alpha', () => {
+  const slowAlpha = generateDemandForecastSeries({
+    annualDemand: 12000,
+    demandStdDevDaily: 8,
+    serviceLevelZ: 1.65,
+    seasonalityPct: 25,
+    annualTrendPct: 10,
+    smoothingAlpha: 0.15,
+  });
+  const fastAlpha = generateDemandForecastSeries({
+    annualDemand: 12000,
+    demandStdDevDaily: 8,
+    serviceLevelZ: 1.65,
+    seasonalityPct: 25,
+    annualTrendPct: 10,
+    smoothingAlpha: 0.85,
+  });
+
+  assert.equal(slowAlpha.series.length, 12);
+  const sumActual = slowAlpha.series.reduce((acc, pt) => acc + pt.actualDemand, 0);
+  assert.ok(Math.abs(sumActual - 12000) <= 25, `Expected sum near 12000, got ${sumActual}`);
+  assert.ok(slowAlpha.mapePct >= 0 && slowAlpha.madUnits >= 0);
+  assert.ok(fastAlpha.series[11].expSmoothingForecast !== slowAlpha.series[11].expSmoothingForecast);
+  assert.ok(slowAlpha.series.every((pt) => pt.upperBand >= pt.expSmoothingForecast && pt.lowerBand <= pt.expSmoothingForecast));
+});
+
+test('Inventory turnover series links turns inversely with DOS and flags current stock level', () => {
+  const res = generateInventoryTurnoverSeries({
+    annualDemand: 12000,
+    averageInventoryUnits: 1500,
+    holdingCostPerUnit: 5,
+    benchmarkTurns: 8,
+  });
+
+  assert.equal(res.currentTurnover, 8);
+  assert.equal(res.gapToBenchmark, 0);
+  assert.equal(res.quarterly.length, 4);
+  assert.equal(res.sensitivity.length, 6);
+
+  const currentPoint = res.sensitivity.find((s) => s.isCurrent);
+  assert.ok(currentPoint);
+  assert.equal(currentPoint.turnoverRate, 8);
+  assert.equal(currentPoint.annualHoldingCostUsd, 7500);
+
+  // Lean stock (-40%) must yield higher turns and lower DOS than bloated stock (+60%)
+  assert.ok(res.sensitivity[0].turnoverRate > res.sensitivity[5].turnoverRate);
+  assert.ok(res.sensitivity[0].daysOfSupply < res.sensitivity[5].daysOfSupply);
+});
+

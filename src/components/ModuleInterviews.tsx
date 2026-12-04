@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   Bot,
   CheckCircle2,
@@ -11,7 +12,15 @@ import {
 import { INTERVIEW_ROLES } from '../data/interviews';
 import { gradeInterviewResponseOffline, type InterviewGradeResult } from '../utils/mentorEngine';
 import { useApp } from '../context/AppContext';
-import { TabPanelTransition } from './MotionPrimitives';
+import {
+  AnimatedReveal,
+  ReadinessRing,
+  SPRING_BOUNCY,
+  StaggerGroup,
+  StaggerItem,
+  TabPanelTransition,
+} from './MotionPrimitives';
+import { InterviewStarVisual } from './CrisisVisuals';
 
 export function ModuleInterviews() {
   const { progress, recordInterviewScore, openAiMentorWithPrompt } = useApp();
@@ -73,13 +82,13 @@ export function ModuleInterviews() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold text-indigo-700">
+          <p className="text-xs font-semibold text-indigo-700 dark:text-teal-300">
             Module E · Entry-Level & Graduate Assessment Center
           </p>
-          <h2 className="mt-0.5 font-display text-2xl font-bold text-slate-900">
+          <h2 className="mt-0.5 font-display text-2xl font-bold text-slate-900 dark:text-white">
             Role-Specific Mock Interview Simulator
           </h2>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
             Practice STAR behavioral answers (tailored for candidates with zero prior job experience), technical math, and SAP workflow questions with instant offline rubric grading.
           </p>
         </div>
@@ -91,8 +100,8 @@ export function ModuleInterviews() {
             aria-pressed={timedMode}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
               timedMode
-                ? 'border-amber-300 bg-amber-50 text-amber-900'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-600/60 dark:bg-amber-950/50 dark:text-amber-200'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-[#2A4448] dark:bg-[#17282B] dark:text-slate-200 dark:hover:bg-[#1F3438]'
             }`}
           >
             <Clock className="h-3.5 w-3.5" />
@@ -104,8 +113,8 @@ export function ModuleInterviews() {
             onClick={() => setShowHint((h) => !h)}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
               showHint
-                ? 'border-indigo-300 bg-indigo-50 text-indigo-800'
-                : 'border-slate-200 bg-white text-slate-600'
+                ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-teal-500/50 dark:bg-teal-950/50 dark:text-teal-200'
+                : 'border-slate-200 bg-white text-slate-600 dark:border-[#2A4448] dark:bg-[#17282B] dark:text-slate-300'
             }`}
           >
             <Lightbulb className="h-3.5 w-3.5" />
@@ -115,51 +124,59 @@ export function ModuleInterviews() {
       </div>
 
       {/* 5-Role Selector Cards */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <StaggerGroup className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" stagger={0.04}>
         {INTERVIEW_ROLES.map((role) => {
           const isSelected = role.id === activeRole.id;
           const answeredCount = role.questions.filter(
             (q) => progress.interviewScores[q.id] !== undefined
           ).length;
           return (
-            <button
-              key={role.id}
-              type="button"
-              onClick={() => {
-                setSelectedRoleId(role.id);
-                setQuestionIdx(0);
-              }}
-              className={`rounded-2xl border p-3.5 text-left hover:-translate-y-0.5 ${
-                isSelected
-                  ? 'border-indigo-600 bg-indigo-50/75 shadow-[0_8px_20px_-10px_rgba(15,118,110,0.28)]'
-                  : 'border-slate-200/90 bg-white hover:border-indigo-300 shadow-[0_1px_2px_rgba(20,34,35,0.03)]'
-              }`}
-            >
-              <div className="flex items-center justify-between text-[11px] text-slate-500">
-                <span>{role.level.split('/')[0]}</span>
-                <span className="font-mono font-semibold text-indigo-700">
-                  {answeredCount}/{role.questions.length}
-                </span>
-              </div>
-              <p className="mt-1 font-display text-sm font-bold text-slate-900">{role.title}</p>
-              <p className="mt-1 truncate text-[11px] text-slate-500">
-                {role.focusAreas.slice(0, 2).join(' · ')}
-              </p>
-            </button>
+            <StaggerItem key={role.id}>
+              <motion.button
+                type="button"
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.98 }}
+                transition={SPRING_BOUNCY}
+                onClick={() => {
+                  setSelectedRoleId(role.id);
+                  setQuestionIdx(0);
+                }}
+                className={`w-full rounded-2xl border p-3.5 text-left transition-colors ${
+                  isSelected
+                    ? 'border-indigo-600 bg-indigo-50/75 shadow-[0_8px_20px_-10px_rgba(15,118,110,0.28)] dark:border-teal-400 dark:bg-teal-950/50'
+                    : 'border-slate-200/90 bg-white hover:border-indigo-300 shadow-[0_1px_2px_rgba(20,34,35,0.03)] dark:border-[#243B3F] dark:bg-[#122023] dark:hover:border-teal-500/40'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>{role.level.split('/')[0]}</span>
+                  <span className="font-mono font-semibold text-indigo-700 dark:text-teal-300">
+                    {answeredCount}/{role.questions.length}
+                  </span>
+                </div>
+                <p className="mt-1 font-display text-sm font-bold text-slate-900 dark:text-white">
+                  {role.title}
+                </p>
+                <p className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                  {role.focusAreas.slice(0, 2).join(' · ')}
+                </p>
+              </motion.button>
+            </StaggerItem>
           );
         })}
-      </div>
+      </StaggerGroup>
 
       {/* Active Interview Question Workspace */}
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Question List Sidebar */}
         <div className="lg:col-span-4 space-y-3">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+          <div className="surface-card rounded-2xl p-4 space-y-3">
             <div>
-              <h3 className="font-display text-sm font-bold text-slate-900">{activeRole.title}</h3>
-              <p className="mt-1 text-xs text-slate-600">{activeRole.summary}</p>
+              <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                {activeRole.title}
+              </h3>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{activeRole.summary}</p>
             </div>
-            <div className="space-y-1.5 pt-2 border-t border-slate-100">
+            <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-[#213538]">
               {activeRole.questions.map((q, idx) => {
                 const best = progress.interviewScores[q.id];
                 return (
@@ -169,19 +186,19 @@ export function ModuleInterviews() {
                     onClick={() => setQuestionIdx(idx)}
                     className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left text-xs transition-colors ${
                       idx === questionIdx
-                        ? 'border-indigo-500 bg-indigo-50/70 font-semibold text-slate-900'
-                        : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:bg-white'
+                        ? 'border-indigo-500 bg-indigo-50/70 font-semibold text-slate-900 dark:border-teal-400 dark:bg-teal-950/50 dark:text-white'
+                        : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:bg-white dark:border-[#243B3F] dark:bg-[#152528] dark:text-slate-300 dark:hover:bg-[#1B2F33]'
                     }`}
                   >
                     <span className="truncate">
                       Q{idx + 1}. {q.type}
                     </span>
                     {best !== undefined ? (
-                      <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                      <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                         {best}%
                       </span>
                     ) : (
-                      <span className="text-slate-400">Open</span>
+                      <span className="text-slate-400 dark:text-slate-500">Open</span>
                     )}
                   </button>
                 );
@@ -189,12 +206,14 @@ export function ModuleInterviews() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-            <h4 className="font-display text-xs font-bold text-slate-900">
+          <div className="surface-card rounded-2xl p-4 space-y-2">
+            <h4 className="font-display text-xs font-bold text-slate-900 dark:text-white">
               Interviewer Rubric Focus
             </h4>
-            <p className="text-xs leading-relaxed text-slate-600">{activeQuestion.rubricNotes}</p>
-            <p className="text-[11px] text-slate-500 pt-1">
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              {activeQuestion.rubricNotes}
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-1">
               Target concepts: {activeQuestion.keyConcepts.join(' · ')}
             </p>
           </div>
@@ -204,34 +223,34 @@ export function ModuleInterviews() {
         <div className="lg:col-span-8 space-y-4">
           <TabPanelTransition panelKey={activeQuestion.id}>
           <div className="surface-card rounded-2xl p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-              <span className="font-semibold text-indigo-700">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-indigo-700 dark:text-teal-300">
                 {activeRole.title} · {activeQuestion.type}
               </span>
               {progress.interviewScores[activeQuestion.id] !== undefined && (
-                <span className="inline-flex items-center gap-1 font-mono font-semibold text-emerald-700">
+                <span className="inline-flex items-center gap-1 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Best Score: {progress.interviewScores[activeQuestion.id]}%
                 </span>
               )}
             </div>
 
-            <h3 className="font-display text-lg font-bold leading-snug text-slate-900">
+            <h3 className="font-display text-lg font-bold leading-snug text-slate-900 dark:text-white">
               {activeQuestion.prompt}
             </h3>
 
-            {showHint && (
-              <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-xs leading-relaxed text-indigo-950">
+            <AnimatedReveal show={showHint}>
+              <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-xs leading-relaxed text-indigo-950 dark:border-teal-800/60 dark:bg-teal-950/40 dark:text-teal-100">
                 <span className="font-semibold">Guided Coaching Hint: </span>
                 {activeQuestion.hint}
               </div>
-            )}
+            </AnimatedReveal>
 
             <form onSubmit={handleGradeAnswer} className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="interview-answer-box"
-                  className="text-xs font-semibold text-slate-700"
+                  className="text-xs font-semibold text-slate-700 dark:text-slate-200"
                 >
                   Your Spoken / Written Interview Response
                 </label>
@@ -239,13 +258,16 @@ export function ModuleInterviews() {
                   <button
                     type="button"
                     onClick={handleInsertStarTemplate}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:text-indigo-900 whitespace-nowrap"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:text-indigo-900 dark:text-teal-300 dark:hover:text-teal-200 whitespace-nowrap"
                   >
                     <FileText className="h-3.5 w-3.5" />
                     Insert Beginner STAR Template
                   </button>
                 )}
               </div>
+
+              {/* Live Interactive STAR Structure Tracker */}
+              <InterviewStarVisual draft={currentDraft} />
 
               <textarea
                 id="interview-answer-box"
@@ -255,7 +277,7 @@ export function ModuleInterviews() {
                   setDrafts((prev) => ({ ...prev, [activeQuestion.id]: e.target.value }))
                 }
                 placeholder="Write how you would answer the interviewer. Include formulas, SAP T-codes, or concrete metrics where relevant..."
-                className="w-full rounded-lg border border-slate-300 bg-white p-3.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="w-full rounded-lg border border-slate-300 bg-white p-3.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-[#2C464B] dark:bg-[#0D1A1C] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-400"
               />
 
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -263,7 +285,7 @@ export function ModuleInterviews() {
                   <button
                     type="button"
                     onClick={() => setShowModelAnswer((v) => !v)}
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap dark:border-[#2A4448] dark:bg-[#17282B] dark:text-slate-200 dark:hover:bg-[#1F3438]"
                   >
                     {showModelAnswer ? 'Hide Model Answer' : 'View Model Answer'}
                   </button>
@@ -274,7 +296,7 @@ export function ModuleInterviews() {
                         `Please critique my answer for a ${activeRole.title} interview question.\n\nQuestion: ${activeQuestion.prompt}\n\nMy Answer: ${currentDraft || '(No draft yet — please coach me on how to structure it)'}`
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 whitespace-nowrap dark:border-teal-700/60 dark:bg-teal-950/50 dark:text-teal-200 dark:hover:bg-teal-900/50"
                   >
                     <Bot className="h-3.5 w-3.5" />
                     Ask AI Mentor Critique
@@ -284,7 +306,7 @@ export function ModuleInterviews() {
                 <button
                   type="submit"
                   disabled={!currentDraft.trim()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 whitespace-nowrap dark:bg-teal-600 dark:hover:bg-teal-500"
                 >
                   <Send className="h-3.5 w-3.5" />
                   Grade My Response
@@ -292,48 +314,58 @@ export function ModuleInterviews() {
               </div>
             </form>
 
-            {/* Offline Rubric Grade Output */}
-            {currentGrade && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-indigo-600" />
-                    <span className="font-display text-sm font-bold text-slate-900">
-                      Mentor Rubric Evaluation
-                    </span>
+            {/* Offline Rubric Grade Output with Visual Score Ring */}
+            <AnimatedReveal show={Boolean(currentGrade)}>
+              {currentGrade && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-3 dark:border-[#243B3F] dark:bg-[#152528]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-[#243B3F]">
+                    <div className="flex items-center gap-3">
+                      <ReadinessRing percentage={currentGrade.score} size={54} strokeWidth={5.5} />
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-teal-400" />
+                          <span className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                            Mentor Rubric Evaluation
+                          </span>
+                        </div>
+                        <p
+                          className={`mt-0.5 font-mono text-xs font-bold tabular-nums ${
+                            currentGrade.score >= 70
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : currentGrade.score >= 50
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : 'text-rose-700 dark:text-rose-400'
+                          }`}
+                        >
+                          {currentGrade.score}/100 · {currentGrade.band}
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                  <span
-                    className={`font-mono text-sm font-bold tabular-nums ${
-                      currentGrade.score >= 70
-                        ? 'text-emerald-700'
-                        : currentGrade.score >= 50
-                        ? 'text-amber-700'
-                        : 'text-rose-700'
-                    }`}
-                  >
-                    {currentGrade.score}/100 · {currentGrade.band}
-                  </span>
-                </div>
 
-                <ul className="space-y-2 text-xs leading-relaxed text-slate-700">
-                  {currentGrade.feedbackSteps.map((step) => (
-                    <li key={step} className="rounded-lg border border-slate-200 bg-white p-3">
-                      {step}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+                  <ul className="space-y-2 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                    {currentGrade.feedbackSteps.map((step) => (
+                      <li
+                        key={step}
+                        className="rounded-lg border border-slate-200 bg-white p-3 dark:border-[#243B3F] dark:bg-[#122023]"
+                      >
+                        {step}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </AnimatedReveal>
 
             {/* Model Answer Accordion */}
-            {showModelAnswer && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs leading-relaxed text-emerald-950">
-                <p className="font-bold text-emerald-900">
+            <AnimatedReveal show={showModelAnswer}>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs leading-relaxed text-emerald-950 dark:border-emerald-800/70 dark:bg-emerald-950/45 dark:text-emerald-100">
+                <p className="font-bold text-emerald-900 dark:text-emerald-300">
                   Director-Grade Model Answer ({activeQuestion.type})
                 </p>
                 <p className="mt-1.5">{activeQuestion.modelAnswer}</p>
               </div>
-            )}
+            </AnimatedReveal>
           </div>
           </TabPanelTransition>
         </div>
