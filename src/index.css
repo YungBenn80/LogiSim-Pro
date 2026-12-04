@@ -1,0 +1,142 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /*
+   * Eye-Friendly Low-Glare Maritime Sage-Stone & Calm Teal Palette
+   * Replaces harsh stark white & electric indigo with soft mist neutrals,
+   * soothing charcoal-teal ink, and calm maritime petrol accents.
+   */
+  --color-slate-50: #f2f5f4;
+  --color-slate-100: #e7eeec;
+  --color-slate-200: #d6e0dd;
+  --color-slate-300: #bdcbc7;
+  --color-slate-400: #899d99;
+  --color-slate-500: #5f7572;
+  --color-slate-600: #465b59;
+  --color-slate-700: #304342;
+  --color-slate-800: #1f3030;
+  --color-slate-900: #142223;
+  --color-slate-950: #0c1516;
+
+  /* Primary Accent: Calm Maritime Teal (easier on eyes than electric indigo) */
+  --color-indigo-50: #edf7f5;
+  --color-indigo-100: #d4ece8;
+  --color-indigo-200: #aadbd4;
+  --color-indigo-300: #76c1b7;
+  --color-indigo-400: #3da095;
+  --color-indigo-500: #19857b;
+  --color-indigo-600: #0f766e;
+  --color-indigo-700: #115e59;
+  --color-indigo-800: #134e4a;
+  --color-indigo-900: #13413e;
+  --color-indigo-950: #0a2826;
+
+  /* Soften pure white surfaces slightly for prolonged study eye comfort */
+  --color-white: #fcfdfd;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: #eef2f1;
+    color: #142223;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #eef2f1;
+    color: #142223;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Global smooth micro-interactions for all interactive buttons & inputs */
+  button:not(:disabled) {
+    cursor: pointer;
+    transition:
+      transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 160ms ease,
+      box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
+      opacity 160ms ease;
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.985);
+  }
+
+  input, select, textarea {
+    transition:
+      border-color 180ms ease,
+      box-shadow 180ms ease,
+      background-color 180ms ease;
+  }
+}
+
+/* Modern elevated card depth with gentle ambient shadow (no harsh boxy edges) */
+.surface-card {
+  background-color: #fcfdfd;
+  border: 1px solid rgba(214, 224, 221, 0.9);
+  box-shadow:
+    0 1px 2px rgba(20, 34, 35, 0.03),
+    0 8px 24px -14px rgba(20, 34, 35, 0.08);
+  transition:
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease;
+}
+
+.surface-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: rgba(15, 118, 110, 0.35);
+  box-shadow:
+    0 2px 6px rgba(20, 34, 35, 0.04),
+    0 14px 30px -14px rgba(15, 118, 110, 0.16);
+}
+
+/* Subtle ambient canvas backdrop with soft top-right daylight warmth */
+.app-canvas {
+  background-color: #eef2f1;
+  background-image:
+    radial-gradient(900px circle at 88% -8%, rgba(15, 118, 110, 0.06), transparent 60%),
+    radial-gradient(700px circle at 10% 100%, rgba(16, 185, 129, 0.04), transparent 55%);
+}
+
+/* Custom subtle scrollbars for dense ERP/SAP data tables */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #c5d2ce;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #96aba6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "LogiSim Pro",
+  "description": "Zero-to-Job-Ready Supply Chain & Logistics Simulator with interactive formula labs, 20 crisis scenarios, ERP/WMS sandboxes, SAP S/4HANA workflows, mock interviews, and career readiness tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
