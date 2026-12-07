@@ -11,6 +11,9 @@ const {
   resolveMacAppBundlePath,
   isReadOnlyVolumePath,
   isSafeGithubHttpsUrl,
+  parseReleaseTagFromRedirectLocation,
+  parseExpandedAssetsHtml,
+  buildFallbackReleaseAssets,
 } = require('../../electron/updater-helpers.cjs');
 
 describe('Desktop Updater & Release Helpers', () => {
@@ -85,5 +88,37 @@ describe('Desktop Updater & Release Helpers', () => {
     assert.equal(isSafeGithubHttpsUrl('http://github.com/acme/logisim-pro'), false);
     assert.equal(isSafeGithubHttpsUrl('javascript:alert(1)'), false);
     assert.equal(isSafeGithubHttpsUrl('https://evil.example.com/payload.zip'), false);
+  });
+
+  it('parses latest release tags and downloadable assets from rate-limit-free github.com web endpoints', () => {
+    assert.equal(
+      parseReleaseTagFromRedirectLocation('https://github.com/YungBenn80/LogiSim-Pro/releases/tag/v1.0.4'),
+      'v1.0.4'
+    );
+    assert.equal(
+      parseReleaseTagFromRedirectLocation('/YungBenn80/LogiSim-Pro/releases/tag/v1.2.3?foo=bar'),
+      'v1.2.3'
+    );
+    assert.equal(parseReleaseTagFromRedirectLocation('https://github.com/YungBenn80/LogiSim-Pro/releases'), null);
+
+    const sampleHtml = `
+      <ul>
+        <li><a href="/YungBenn80/LogiSim-Pro/releases/download/v1.0.4/LogiSim.Pro-1.0.4-arm64-mac.zip">zip</a></li>
+        <li><a href="/YungBenn80/LogiSim-Pro/releases/download/v1.0.4/LogiSim.Pro-1.0.4-arm64.dmg">dmg</a></li>
+        <li><a href="/YungBenn80/LogiSim-Pro/releases/download/v1.0.4/LogiSim.Pro-1.0.4-mac.zip">x64zip</a></li>
+        <li><a href="/YungBenn80/LogiSim-Pro/releases/download/v1.0.4/LogiSim.Pro-1.0.4.dmg">x64dmg</a></li>
+      </ul>
+    `;
+    const parsedAssets = parseExpandedAssetsHtml(sampleHtml, 'YungBenn80', 'LogiSim-Pro');
+    assert.equal(parsedAssets.length, 4);
+    assert.equal(pickMacZipAsset(parsedAssets, 'arm64')?.name, 'LogiSim.Pro-1.0.4-arm64-mac.zip');
+    assert.equal(pickMacInstallerAsset(parsedAssets, 'x64')?.name, 'LogiSim.Pro-1.0.4.dmg');
+
+    const fallbackAssets = buildFallbackReleaseAssets('YungBenn80', 'LogiSim-Pro', 'v1.0.4');
+    assert.equal(fallbackAssets.length, 4);
+    assert.equal(
+      pickMacZipAsset(fallbackAssets, 'arm64')?.browser_download_url,
+      'https://github.com/YungBenn80/LogiSim-Pro/releases/download/v1.0.4/LogiSim.Pro-1.0.4-arm64-mac.zip'
+    );
   });
 });

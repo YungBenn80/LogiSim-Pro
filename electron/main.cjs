@@ -12,6 +12,9 @@ const {
   resolveMacAppBundlePath,
   isReadOnlyVolumePath,
   isSafeGithubHttpsUrl,
+  parseReleaseTagFromRedirectLocation,
+  parseExpandedAssetsHtml,
+  buildFallbackReleaseAssets,
 } = require('./updater-helpers.cjs');
 
 let autoUpdater = null;
@@ -79,7 +82,94 @@ function sendUpdateStatus(payload) {
   }
 }
 
-function fetchLatestGithubRelease(owner, repo, token = '') {
+function fetchTextFromGithubWeb(pathname) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        hostname: 'github.com',
+        path: pathname,
+        method: 'GET',
+        headers: {
+          'User-Agent': `LogiSim-Pro/${app.getVersion()}`,
+          Accept: 'text/html,application/xhtml+xml',
+        },
+      },
+      (res) => {
+        const status = res.statusCode || 0;
+        if (status >= 300 && status < 400 && res.headers.location) {
+          res.resume();
+          resolve({ status, location: res.headers.location, body: '' });
+          return;
+        }
+        let body = '';
+        res.on('data', (chunk) => {
+          body += chunk;
+        });
+        res.on('end', () => {
+          resolve({ status, location: '', body });
+        });
+      }
+    );
+    req.setTimeout(10000, () => {
+      req.destroy(new Error('Update check timed out. Check your internet connection.'));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function fetchLatestGithubReleaseViaWeb(owner, repo) {
+  const safeOwner = encodeURIComponent(owner);
+  const safeRepo = encodeURIComponent(repo);
+  const latestRes = await fetchTextFromGithubWeb(`/${safeOwner}/${safeRepo}/releases/latest`);
+
+  if (latestRes.status === 404) {
+    throw new Error(
+      `No public release found for ${owner}/${repo}. If your repo is Private, either switch it to Public or add a read-only GitHub token in Configure Update Source.`
+    );
+  }
+
+  let tag = parseReleaseTagFromRedirectLocation(latestRes.location);
+  if (!tag && latestRes.status >= 200 && latestRes.status < 300) {
+    const tagMatch = latestRes.body.match(/\/releases\/tag\/([^"/?#]+)/i);
+    if (tagMatch && tagMatch[1]) {
+      try {
+        tag = decodeURIComponent(tagMatch[1]);
+      } catch {
+        tag = tagMatch[1];
+      }
+    }
+  }
+
+  if (!tag) {
+    throw new Error(`Could not resolve latest release tag for ${owner}/${repo}.`);
+  }
+
+  let assets = [];
+  try {
+    const assetsRes = await fetchTextFromGithubWeb(
+      `/${safeOwner}/${safeRepo}/releases/expanded_assets/${encodeURIComponent(tag)}`
+    );
+    if (assetsRes.status >= 200 && assetsRes.status < 300 && assetsRes.body) {
+      assets = parseExpandedAssetsHtml(assetsRes.body, owner, repo);
+    }
+  } catch {
+    // Fall back to deterministic asset URLs below
+  }
+
+  if (assets.length === 0) {
+    assets = buildFallbackReleaseAssets(owner, repo, tag);
+  }
+
+  return {
+    tag_name: tag,
+    name: `LogiSim Pro ${tag}`,
+    html_url: `https://github.com/${safeOwner}/${safeRepo}/releases/tag/${encodeURIComponent(tag)}`,
+    assets,
+  };
+}
+
+function fetchLatestGithubReleaseViaApi(owner, repo, token = '') {
   return new Promise((resolve, reject) => {
     const headers = {
       'User-Agent': `LogiSim-Pro/${app.getVersion()}`,
@@ -116,6 +206,16 @@ function fetchLatestGithubRelease(owner, repo, token = '') {
                   : `No public release found for ${owner}/${repo}. If your repo is Private, either switch it to Public or add a read-only GitHub token in Configure Update Source.`
               )
             );
+          } else if (res.statusCode === 403) {
+            const isRateLimit =
+              res.headers['x-ratelimit-remaining'] === '0' || /rate limit/i.test(body);
+            reject(
+              new Error(
+                isRateLimit
+                  ? 'GitHub API hourly rate limit reached on this network. Please retry in a few minutes or add a GitHub token.'
+                  : 'GitHub denied access (HTTP 403). Check your token permissions or make sure the repo is Public.'
+              )
+            );
           } else {
             reject(new Error(`GitHub Releases returned HTTP ${res.statusCode || 'error'}.`));
           }
@@ -128,6 +228,18 @@ function fetchLatestGithubRelease(owner, repo, token = '') {
     req.on('error', reject);
     req.end();
   });
+}
+
+async function fetchLatestGithubRelease(owner, repo, token = '') {
+  // Public repositories: use github.com web releases endpoint first to completely bypass api.github.com's 60 req/hr IP rate limit
+  if (!token) {
+    try {
+      return await fetchLatestGithubReleaseViaWeb(owner, repo);
+    } catch {
+      return await fetchLatestGithubReleaseViaApi(owner, repo, '');
+    }
+  }
+  return await fetchLatestGithubReleaseViaApi(owner, repo, token);
 }
 
 function downloadFileWithProgress(url, destPath, onProgress, token = '', redirectCount = 0) {

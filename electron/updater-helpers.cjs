@@ -130,6 +130,69 @@ function isSafeGithubHttpsUrl(url) {
   }
 }
 
+function parseReleaseTagFromRedirectLocation(location) {
+  if (typeof location !== 'string' || !location.trim()) return null;
+  const cleaned = location.trim().split('#')[0].split('?')[0];
+  const match = cleaned.match(/\/releases\/tag\/([^/]+)\/?$/i);
+  if (!match || !match[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
+function parseExpandedAssetsHtml(html, owner, repo) {
+  if (typeof html !== 'string' || !html) return [];
+  const safeOwner = String(owner || '').trim();
+  const safeRepo = String(repo || '').trim();
+  if (!safeOwner || !safeRepo) return [];
+
+  const assets = [];
+  const seen = new Set();
+  const hrefRegex = /href="(\/[^"]+\/releases\/download\/[^"]+)"/gi;
+  let match;
+  while ((match = hrefRegex.exec(html)) !== null) {
+    const relPath = match[1];
+    const url = `https://github.com${relPath}`;
+    if (!isSafeGithubHttpsUrl(url) || seen.has(url)) continue;
+    const rawName = relPath.split('/').pop() || '';
+    if (!rawName) continue;
+    let name = rawName;
+    try {
+      name = decodeURIComponent(rawName);
+    } catch {
+      name = rawName;
+    }
+    seen.add(url);
+    assets.push({
+      name,
+      browser_download_url: url,
+    });
+  }
+  return assets;
+}
+
+function buildFallbackReleaseAssets(owner, repo, tag) {
+  const safeOwner = encodeURIComponent(String(owner || '').trim());
+  const safeRepo = encodeURIComponent(String(repo || '').trim());
+  const safeTag = encodeURIComponent(String(tag || '').trim());
+  const version = String(tag || '').trim().replace(/^v/i, '');
+  if (!safeOwner || !safeRepo || !safeTag || !version) return [];
+
+  const base = `https://github.com/${safeOwner}/${safeRepo}/releases/download/${safeTag}`;
+  const names = [
+    `LogiSim.Pro-${version}-arm64-mac.zip`,
+    `LogiSim.Pro-${version}-arm64.dmg`,
+    `LogiSim.Pro-${version}-mac.zip`,
+    `LogiSim.Pro-${version}.dmg`,
+  ];
+  return names.map((name) => ({
+    name,
+    browser_download_url: `${base}/${encodeURIComponent(name)}`,
+  }));
+}
+
 module.exports = {
   normalizeVersion,
   compareSemver,
@@ -139,4 +202,7 @@ module.exports = {
   resolveMacAppBundlePath,
   isReadOnlyVolumePath,
   isSafeGithubHttpsUrl,
+  parseReleaseTagFromRedirectLocation,
+  parseExpandedAssetsHtml,
+  buildFallbackReleaseAssets,
 };
