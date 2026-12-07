@@ -3,24 +3,24 @@ import fs from 'fs';
 import path from 'path';
 
 const root = process.cwd();
-const buildDir = path.join(root, 'build');
-const iconsetDir = path.join(buildDir, 'icon.iconset');
+const resDir = path.join(root, 'electron', 'resources');
+const iconsetDir = path.join(resDir, 'icon.iconset');
 const svgSource = path.join(root, 'public', 'favicon.svg');
-const pngMaster = path.join(buildDir, 'icon-1024.png');
-const icnsOut = path.join(buildDir, 'icon.icns');
+const pngMaster = path.join(resDir, 'icon-1024.png');
+const icnsOut = path.join(resDir, 'icon.icns');
 
-fs.mkdirSync(buildDir, { recursive: true });
+fs.mkdirSync(resDir, { recursive: true });
 
 if (process.platform !== 'darwin') {
   console.log('Skipping native .icns generation (requires macOS sips & iconutil).');
   process.exit(0);
 }
 
-// Use the pre-rendered crisp 1024x1024 PNG if present; fall back to qlmanage only if missing.
+// Use the tracked pre-rendered 1024x1024 PNG; fall back to qlmanage only if missing.
 if (!fs.existsSync(pngMaster) && fs.existsSync(svgSource)) {
   try {
-    execSync(`qlmanage -t -s 1024 -o "${buildDir}" "${svgSource}"`, { stdio: 'ignore' });
-    const generated = path.join(buildDir, 'favicon.svg.png');
+    execSync(`qlmanage -t -s 1024 -o "${resDir}" "${svgSource}"`, { stdio: 'ignore' });
+    const generated = path.join(resDir, 'favicon.svg.png');
     if (fs.existsSync(generated)) {
       fs.renameSync(generated, pngMaster);
     }
@@ -30,11 +30,11 @@ if (!fs.existsSync(pngMaster) && fs.existsSync(svgSource)) {
 }
 
 if (!fs.existsSync(pngMaster)) {
-  console.error('Missing build/icon-1024.png source icon.');
+  console.error('Missing electron/resources/icon-1024.png source icon.');
   process.exit(1);
 }
 
-console.log('Generating native macOS build/icon.icns from build/icon-1024.png...');
+console.log('Generating native macOS electron/resources/icon.icns from icon-1024.png...');
 fs.rmSync(iconsetDir, { recursive: true, force: true });
 fs.mkdirSync(iconsetDir, { recursive: true });
 

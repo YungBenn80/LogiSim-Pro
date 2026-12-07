@@ -3,14 +3,15 @@ productName: LogiSim Pro
 copyright: Copyright © 2026 LogiSim Pro
 directories:
   output: release
-  buildResources: build
+  buildResources: electron/resources
 files:
   - dist/**/*
   - electron/**/*
+  - '!electron/resources/**/*'
   - package.json
 mac:
   category: public.app-category.education
-  icon: build/icon.icns
+  icon: electron/resources/icon.icns
   hardenedRuntime: true
   gatekeeperAssess: false
   entitlements: electron/entitlements.mac.plist
@@ -26,7 +27,7 @@ mac:
         - x64
 dmg:
   title: LogiSim Pro ${version}
-  background: build/dmg-background.png
+  background: electron/resources/dmg-background.png
   iconSize: 108
   window:
     width: 540
