@@ -40,4 +40,8 @@ jobs:
       - name: Build offline bundle & publish macOS DMG + ZIP + latest-mac.yml
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run dist:mac:publish
+        run: |
+          OWNER="${GITHUB_REPOSITORY%%/*}"
+          REPO="${GITHUB_REPOSITORY##*/}"
+          npm run build:desktop
+          npx electron-builder --mac --config electron-builder.yml -c.publish.provider=github -c.publish.owner="$OWNER" -c.publish.repo="$REPO" -c.publish.releaseType=release --publish always

@@ -10,7 +10,6 @@ const { parseGithubRepoUrl } = require('../electron/updater-helpers.cjs');
 const root = process.cwd();
 const pkgPath = path.join(root, 'package.json');
 const updateConfigPath = path.join(root, 'electron', 'update-config.json');
-const builderConfigPath = path.join(root, 'electron-builder.yml');
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -52,19 +51,6 @@ function syncGithubPublishConfig(owner, repo) {
     `${JSON.stringify({ githubOwner: owner, githubRepo: repo }, null, 2)}\n`,
     'utf8'
   );
-
-  let yml = fs.readFileSync(builderConfigPath, 'utf8');
-  if (/^\s*owner:/m.test(yml)) {
-    yml = yml.replace(/^\s*owner:.*$/m, `  owner: ${owner}`);
-  } else {
-    yml = yml.replace(/(provider:\s*github\s*\n)/, `$1  owner: ${owner}\n`);
-  }
-  if (/^\s*repo:/m.test(yml)) {
-    yml = yml.replace(/^\s*repo:.*$/m, `  repo: ${repo}`);
-  } else {
-    yml = yml.replace(/(owner:\s*[^\n]+\n)/, `$1  repo: ${repo}\n`);
-  }
-  fs.writeFileSync(builderConfigPath, yml, 'utf8');
 }
 
 async function main() {

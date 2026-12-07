@@ -16,7 +16,7 @@
     "build:desktop": "ELECTRON_BUILD=true vite build",
     "electron:dev": "ELECTRON_DEV_URL=http://localhost:3000 npx electron .",
     "dist:mac": "npm run build:desktop && npx electron-builder --mac --config electron-builder.yml --publish never",
-    "dist:mac:publish": "npm run build:desktop && npx electron-builder --mac --config electron-builder.yml --publish always",
+    "dist:mac:publish": "npm run build:desktop && npx electron-builder --mac --config electron-builder.yml -c.publish.provider=github -c.publish.releaseType=release --publish always",
     "push-update": "node scripts/push-update.mjs"
   },
   "dependencies": {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Anchor,
@@ -13,34 +13,39 @@ import type { IncotermSpec, SapTrack } from '../types';
 import type { BullwhipPoint } from '../utils/supplyChainMath';
 import { EASE_OUT_EXPO } from './MotionPrimitives';
 import { useApp } from '../context/AppContext';
+import heroSceneImg from '../assets/images/hero_supply_chain_ops_1796394763633.jpg';
+import factorySceneImg from '../assets/images/scene_factory_procurement_1796394767009.jpg';
+import portSceneImg from '../assets/images/scene_ocean_port_1796394767504.jpg';
+import warehouseSceneImg from '../assets/images/scene_warehouse_wms_1796394767688.jpg';
+import freightSceneImg from '../assets/images/scene_freight_air_road_1796394768164.jpg';
 
 export const SCENE_ASSETS = {
   hero: {
-    src: '/src/assets/images/hero_supply_chain_ops_1796394763633.jpg',
+    src: heroSceneImg,
     alt: 'Isometric global supply chain network connecting container ships, warehouse, freight highway, and cargo aircraft',
     label: 'End-to-End Global Supply Chain Network',
     gradient: 'from-[#142325] via-[#1B3A3E] to-[#0F766E]',
   },
   factory: {
-    src: '/src/assets/images/scene_factory_procurement_1796394767009.jpg',
+    src: factorySceneImg,
     alt: 'Modern precision manufacturing plant and export shipping loading dock',
     label: 'Supplier Factory & Procurement Staging',
     gradient: 'from-[#1F2D2F] via-[#284447] to-[#0F766E]',
   },
   port: {
-    src: '/src/assets/images/scene_ocean_port_1796394767504.jpg',
+    src: portSceneImg,
     alt: 'Deep-water container port terminal with gantry cranes and ocean vessel',
     label: 'International Ocean Port & Customs Terminal',
     gradient: 'from-[#142325] via-[#1E3B46] to-[#115E59]',
   },
   warehouse: {
-    src: '/src/assets/images/scene_warehouse_wms_1796394767688.jpg',
+    src: warehouseSceneImg,
     alt: 'Modern high-bay fulfillment warehouse with pallet racking, forklifts, and shipping docks',
     label: 'Warehouse Management & Fulfillment Center',
     gradient: 'from-[#1A292B] via-[#264143] to-[#0F766E]',
   },
   freight: {
-    src: '/src/assets/images/scene_freight_air_road_1796394768164.jpg',
+    src: freightSceneImg,
     alt: 'Multimodal freight corridor with cargo plane, intermodal rail yard, and highway delivery trucks',
     label: 'Air, Intermodal & Last-Mile Distribution',
     gradient: 'from-[#162729] via-[#1F4147] to-[#115E59]',
@@ -121,6 +126,10 @@ export function VisualSceneBanner({
 }) {
   const asset = SCENE_ASSETS[sceneKey];
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [sceneKey]);
 
   return (
     <div
