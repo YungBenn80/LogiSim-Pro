@@ -27,7 +27,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Determine release version (supports 1-click Run workflow without Terminal)
         id: version
@@ -38,7 +37,6 @@ jobs:
             NEXT_VER="${{ github.event.inputs.version }}"
             NEXT_VER="${NEXT_VER#v}"
           else
-            # Auto-increment patch version from latest GitHub tag or package.json
             LATEST_TAG=$(git tag --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
             if [[ -n "$LATEST_TAG" ]]; then
               BASE_VER="${LATEST_TAG#v}"
@@ -59,7 +57,7 @@ jobs:
           printf '{\n  "githubOwner": "%s",\n  "githubRepo": "%s"\n}\n' "$OWNER" "$REPO" > electron/update-config.json
 
       - name: Install web & updater dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: Install macOS desktop packager tools
         run: npm run setup:desktop

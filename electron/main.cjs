@@ -30,41 +30,45 @@ function getUserUpdaterSettingsPath() {
 }
 
 function readUpdateConfig() {
-  // 1. Prefer persistent user settings stored in macOS Application Support (survives app updates)
+  let bundledOwner = '';
+  let bundledRepo = '';
+  try {
+    const raw = fs.readFileSync(path.join(__dirname, 'update-config.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    bundledOwner = typeof parsed.githubOwner === 'string' ? parsed.githubOwner.trim() : '';
+    bundledRepo = typeof parsed.githubRepo === 'string' ? parsed.githubRepo.trim() : '';
+  } catch {
+    // Ignore missing bundled config
+  }
+
+  // Prefer persistent user settings stored in macOS Application Support (survives app updates)
   try {
     const userPath = getUserUpdaterSettingsPath();
     if (fs.existsSync(userPath)) {
       const parsed = JSON.parse(fs.readFileSync(userPath, 'utf8'));
-      if (parsed.githubOwner && parsed.githubRepo) {
-        return {
-          githubOwner: String(parsed.githubOwner).trim(),
-          githubRepo: String(parsed.githubRepo).trim(),
-        };
-      }
+      return {
+        githubOwner: typeof parsed.githubOwner === 'string' && parsed.githubOwner.trim()
+          ? parsed.githubOwner.trim()
+          : bundledOwner,
+        githubRepo: typeof parsed.githubRepo === 'string' && parsed.githubRepo.trim()
+          ? parsed.githubRepo.trim()
+          : bundledRepo,
+        githubToken: typeof parsed.githubToken === 'string' ? parsed.githubToken.trim() : '',
+      };
     }
   } catch {
     // Fall through to bundled config
   }
 
-  // 2. Fall back to bundled electron/update-config.json (populated automatically by GitHub Actions)
-  try {
-    const raw = fs.readFileSync(path.join(__dirname, 'update-config.json'), 'utf8');
-    const parsed = JSON.parse(raw);
-    return {
-      githubOwner: typeof parsed.githubOwner === 'string' ? parsed.githubOwner.trim() : '',
-      githubRepo: typeof parsed.githubRepo === 'string' ? parsed.githubRepo.trim() : '',
-    };
-  } catch {
-    return { githubOwner: '', githubRepo: '' };
-  }
+  return { githubOwner: bundledOwner, githubRepo: bundledRepo, githubToken: '' };
 }
 
-function saveUserUpdateConfig(owner, repo) {
+function saveUserUpdateConfig(owner, repo, token = '') {
   const userPath = getUserUpdaterSettingsPath();
   fs.mkdirSync(path.dirname(userPath), { recursive: true });
   fs.writeFileSync(
     userPath,
-    `${JSON.stringify({ githubOwner: owner, githubRepo: repo }, null, 2)}\n`,
+    `${JSON.stringify({ githubOwner: owner, githubRepo: repo, githubToken: String(token || '').trim() }, null, 2)}\n`,
     'utf8'
   );
 }
@@ -75,17 +79,22 @@ function sendUpdateStatus(payload) {
   }
 }
 
-function fetchLatestGithubRelease(owner, repo) {
+function fetchLatestGithubRelease(owner, repo, token = '') {
   return new Promise((resolve, reject) => {
+    const headers = {
+      'User-Agent': `LogiSim-Pro/${app.getVersion()}`,
+      Accept: 'application/vnd.github+json',
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
     const req = https.request(
       {
         hostname: 'api.github.com',
         path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases/latest`,
         method: 'GET',
-        headers: {
-          'User-Agent': `LogiSim-Pro/${app.getVersion()}`,
-          Accept: 'application/vnd.github+json',
-        },
+        headers,
       },
       (res) => {
         let body = '';
@@ -99,10 +108,12 @@ function fetchLatestGithubRelease(owner, repo) {
             } catch (err) {
               reject(err);
             }
-          } else if (res.statusCode === 404) {
+          } else if (res.statusCode === 404 || res.statusCode === 401) {
             reject(
               new Error(
-                `No GitHub Releases published yet for ${owner}/${repo}. Run the GitHub Actions release workflow once to publish v1.0.1.`
+                token
+                  ? `No release found yet for ${owner}/${repo}, or your GitHub token lacks Contents (Read) permission.`
+                  : `No public release found for ${owner}/${repo}. If your repo is Private, either switch it to Public or add a read-only GitHub token in Configure Update Source.`
               )
             );
           } else {
@@ -119,7 +130,7 @@ function fetchLatestGithubRelease(owner, repo) {
   });
 }
 
-function downloadFileWithProgress(url, destPath, onProgress, redirectCount = 0) {
+function downloadFileWithProgress(url, destPath, onProgress, token = '', redirectCount = 0) {
   return new Promise((resolve, reject) => {
     if (redirectCount > 5) {
       reject(new Error('Too many redirects while downloading update.'));
@@ -130,60 +141,61 @@ function downloadFileWithProgress(url, destPath, onProgress, redirectCount = 0) 
       return;
     }
 
-    const req = https.get(
-      url,
-      {
-        headers: {
-          'User-Agent': `LogiSim-Pro/${app.getVersion()}`,
-          Accept: 'application/octet-stream',
-        },
-      },
-      (res) => {
-        const status = res.statusCode || 0;
-        if (status >= 300 && status < 400 && res.headers.location) {
-          res.resume();
-          downloadFileWithProgress(res.headers.location, destPath, onProgress, redirectCount + 1)
-            .then(resolve)
-            .catch(reject);
-          return;
-        }
-        if (status < 200 || status >= 300) {
-          res.resume();
-          reject(new Error(`Download failed with HTTP ${status}.`));
-          return;
-        }
+    const parsedUrl = new URL(url);
+    const headers = {
+      'User-Agent': `LogiSim-Pro/${app.getVersion()}`,
+      Accept: 'application/octet-stream',
+    };
+    // Only send Authorization to api.github.com; strip it when redirected to signed S3/Azure asset hosts
+    if (token && parsedUrl.hostname === 'api.github.com') {
+      headers.Authorization = `Bearer ${token}`;
+    }
 
-        const totalBytes = Number.parseInt(res.headers['content-length'] || '0', 10) || 0;
-        let receivedBytes = 0;
-        let lastSentPercent = -1;
-        const fileStream = fs.createWriteStream(destPath);
-
-        res.on('data', (chunk) => {
-          receivedBytes += chunk.length;
-          if (totalBytes > 0) {
-            const pct = Math.min(99, Math.round((receivedBytes / totalBytes) * 100));
-            if (pct !== lastSentPercent) {
-              lastSentPercent = pct;
-              onProgress(pct);
-            }
-          }
-        });
-
-        res.pipe(fileStream);
-
-        fileStream.on('finish', () => {
-          fileStream.close(() => {
-            onProgress(100);
-            resolve(destPath);
-          });
-        });
-
-        fileStream.on('error', (err) => {
-          fs.rmSync(destPath, { force: true });
-          reject(err);
-        });
+    const req = https.get(url, { headers }, (res) => {
+      const status = res.statusCode || 0;
+      if (status >= 300 && status < 400 && res.headers.location) {
+        res.resume();
+        downloadFileWithProgress(res.headers.location, destPath, onProgress, token, redirectCount + 1)
+          .then(resolve)
+          .catch(reject);
+        return;
       }
-    );
+      if (status < 200 || status >= 300) {
+        res.resume();
+        reject(new Error(`Download failed with HTTP ${status}.`));
+        return;
+      }
+
+      const totalBytes = Number.parseInt(res.headers['content-length'] || '0', 10) || 0;
+      let receivedBytes = 0;
+      let lastSentPercent = -1;
+      const fileStream = fs.createWriteStream(destPath);
+
+      res.on('data', (chunk) => {
+        receivedBytes += chunk.length;
+        if (totalBytes > 0) {
+          const pct = Math.min(99, Math.round((receivedBytes / totalBytes) * 100));
+          if (pct !== lastSentPercent) {
+            lastSentPercent = pct;
+            onProgress(pct);
+          }
+        }
+      });
+
+      res.pipe(fileStream);
+
+      fileStream.on('finish', () => {
+        fileStream.close(() => {
+          onProgress(100);
+          resolve(destPath);
+        });
+      });
+
+      fileStream.on('error', (err) => {
+        fs.rmSync(destPath, { force: true });
+        reject(err);
+      });
+    });
 
     req.setTimeout(120000, () => {
       req.destroy(new Error('Update download timed out.'));
@@ -268,7 +280,7 @@ function applyNativeMacSelfUpdate() {
 
 async function runGithubSelfUpdater(manual) {
   if (updateCheckInProgress) return;
-  const { githubOwner, githubRepo } = readUpdateConfig();
+  const { githubOwner, githubRepo, githubToken } = readUpdateConfig();
 
   if (!githubOwner || !githubRepo) {
     if (manual) {
@@ -276,6 +288,7 @@ async function runGithubSelfUpdater(manual) {
         status: 'needs-setup',
         version: app.getVersion(),
         repoSlug: '',
+        hasToken: Boolean(githubToken),
       });
     }
     return;
@@ -291,7 +304,7 @@ async function runGithubSelfUpdater(manual) {
   }
 
   try {
-    const release = await fetchLatestGithubRelease(githubOwner, githubRepo);
+    const release = await fetchLatestGithubRelease(githubOwner, githubRepo, githubToken);
     const latestTag = String(release.tag_name || '').replace(/^v/i, '');
 
     if (!latestTag || compareSemver(latestTag, app.getVersion()) <= 0) {
@@ -328,15 +341,21 @@ async function runGithubSelfUpdater(manual) {
       const stagingDir = path.join(os.tmpdir(), `logisim-update-${latestTag}-${Date.now()}`);
       fs.mkdirSync(stagingDir, { recursive: true });
       const zipPath = path.join(stagingDir, zipAsset.name);
+      const assetDownloadUrl = githubToken && zipAsset.url ? zipAsset.url : zipAsset.browser_download_url;
 
-      await downloadFileWithProgress(zipAsset.browser_download_url, zipPath, (percent) => {
-        sendUpdateStatus({
-          status: 'downloading',
-          version: latestTag,
-          percent,
-          repoSlug: `${githubOwner}/${githubRepo}`,
-        });
-      });
+      await downloadFileWithProgress(
+        assetDownloadUrl,
+        zipPath,
+        (percent) => {
+          sendUpdateStatus({
+            status: 'downloading',
+            version: latestTag,
+            percent,
+            repoSlug: `${githubOwner}/${githubRepo}`,
+          });
+        },
+        githubToken
+      );
 
       const extractDir = path.join(stagingDir, 'unpacked');
       const extractedAppPath = await extractMacZip(zipPath, extractDir);
@@ -417,11 +436,12 @@ function createWindow() {
 }
 
 function openUpdateSettingsPrompt() {
-  const { githubOwner, githubRepo } = readUpdateConfig();
+  const { githubOwner, githubRepo, githubToken } = readUpdateConfig();
   sendUpdateStatus({
     status: 'needs-setup',
     version: app.getVersion(),
     repoSlug: githubOwner && githubRepo ? `${githubOwner}/${githubRepo}` : '',
+    hasToken: Boolean(githubToken),
   });
 }
 
@@ -500,22 +520,28 @@ function setupAutoUpdater() {
 
 ipcMain.handle('logisim-get-version', () => app.getVersion());
 ipcMain.handle('logisim-get-update-config', () => {
-  const { githubOwner, githubRepo } = readUpdateConfig();
+  const { githubOwner, githubRepo, githubToken } = readUpdateConfig();
   return {
     githubOwner,
     githubRepo,
     repoSlug: githubOwner && githubRepo ? `${githubOwner}/${githubRepo}` : '',
+    hasToken: Boolean(githubToken),
   };
 });
-ipcMain.handle('logisim-set-update-repo', async (_event, repoInput) => {
+ipcMain.handle('logisim-set-update-repo', async (_event, repoInput, tokenInput = '') => {
   const parsed = parseGithubRepoUrl(repoInput);
   if (!parsed) {
     return {
       ok: false,
-      error: 'Enter a valid GitHub repo like https://github.com/yourname/LogiSim-Pro or yourname/LogiSim-Pro',
+      error: 'Enter a valid GitHub repo like https://github.com/YungBenn80/LogiSim-Pro',
     };
   }
-  saveUserUpdateConfig(parsed.owner, parsed.repo);
+  const existing = readUpdateConfig();
+  const nextToken =
+    typeof tokenInput === 'string' && tokenInput.trim()
+      ? tokenInput.trim()
+      : existing.githubToken || '';
+  saveUserUpdateConfig(parsed.owner, parsed.repo, nextToken);
   runGithubSelfUpdater(true);
   return {
     ok: true,

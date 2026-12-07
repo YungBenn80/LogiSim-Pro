@@ -26,14 +26,23 @@ interface UpdatePayload {
   downloadUrl?: string;
   releaseNotes?: string;
   repoSlug?: string;
+  hasToken?: boolean;
 }
 
 interface LogiSimDesktopBridge {
   isDesktop: boolean;
   platform: string;
   getVersion: () => Promise<string>;
-  getUpdateConfig?: () => Promise<{ githubOwner: string; githubRepo: string; repoSlug: string }>;
-  setUpdateRepo?: (repoInput: string) => Promise<{ ok: boolean; repoSlug?: string; error?: string }>;
+  getUpdateConfig?: () => Promise<{
+    githubOwner: string;
+    githubRepo: string;
+    repoSlug: string;
+    hasToken?: boolean;
+  }>;
+  setUpdateRepo?: (
+    repoInput: string,
+    tokenInput?: string
+  ) => Promise<{ ok: boolean; repoSlug?: string; error?: string }>;
   checkForUpdates: () => Promise<boolean>;
   installUpdate: () => Promise<boolean>;
   openExternal?: (url: string) => Promise<boolean>;
@@ -50,6 +59,7 @@ export function DesktopUpdaterBanner() {
   const [update, setUpdate] = useState<UpdatePayload | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [repoInput, setRepoInput] = useState('');
+  const [tokenInput, setTokenInput] = useState('');
   const [setupError, setSetupError] = useState<string | null>(null);
   const [savingRepo, setSavingRepo] = useState(false);
 
@@ -90,9 +100,11 @@ export function DesktopUpdaterBanner() {
     setSavingRepo(true);
     setSetupError(null);
     try {
-      const res = await bridge.setUpdateRepo(repoInput);
+      const res = await bridge.setUpdateRepo(repoInput, tokenInput);
       if (!res.ok) {
         setSetupError(res.error ?? 'Enter a valid GitHub repository URL.');
+      } else {
+        setTokenInput('');
       }
     } finally {
       setSavingRepo(false);
@@ -148,15 +160,26 @@ export function DesktopUpdaterBanner() {
       {update.status === 'needs-setup' && (
         <form onSubmit={handleSaveRepo} className="space-y-2.5">
           <p className="text-[11px] leading-relaxed text-slate-300">
-            Paste your GitHub repository URL once. Future updates download and install automatically inside the app—no Terminal needed.
+            Paste your GitHub repo URL once. Leave the token blank if your repo is Public (recommended), or paste a read-only GitHub token if Private.
           </p>
           <input
             type="text"
             value={repoInput}
             onChange={(e) => setRepoInput(e.target.value)}
-            placeholder="https://github.com/yourname/LogiSim-Pro"
+            placeholder="https://github.com/YungBenn80/LogiSim-Pro"
             className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-teal-400 focus:outline-none"
             autoFocus
+          />
+          <input
+            type="password"
+            value={tokenInput}
+            onChange={(e) => setTokenInput(e.target.value)}
+            placeholder={
+              update.hasToken
+                ? 'Private repo token saved (leave blank to keep)'
+                : 'Optional: GitHub token (only for Private repos)'
+            }
+            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-teal-400 focus:outline-none"
           />
           {setupError && <p className="text-[11px] text-amber-300">{setupError}</p>}
           <div className="flex items-center justify-end gap-2">
