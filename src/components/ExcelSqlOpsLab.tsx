@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Database,
@@ -23,27 +23,59 @@ import {
 import { useApp } from '../context/AppContext';
 
 export function ExcelSqlOpsLab() {
-  const { awardBonusXp } = useApp();
-  const [subMode, setSubMode] = useState<'excel' | 'sql'>('excel');
+  const { awardBonusXp, sessionResume, updateModuleWorkspace } = useApp();
+  const savedLabs = sessionResume.labs;
+  const [subMode, setSubMode] = useState<'excel' | 'sql'>(() => savedLabs.excelSqlSubMode);
 
   // Excel State
-  const [activeExcelIdx, setActiveExcelIdx] = useState(0);
-  const [formulaInput, setFormulaInput] = useState('=SUM(C2:C7)');
+  const [activeExcelIdx, setActiveExcelIdx] = useState(() =>
+    Math.min(Math.max(0, savedLabs.activeExcelIdx), EXCEL_CHALLENGES.length - 1)
+  );
+  const [formulaInput, setFormulaInput] = useState(() => savedLabs.formulaInput || '=SUM(C2:C7)');
   const [showExcelHint, setShowExcelHint] = useState(false);
-  const [solvedExcel, setSolvedExcel] = useState<Record<string, boolean>>({});
+  const [solvedExcel, setSolvedExcel] = useState<Record<string, boolean>>(() => ({
+    ...savedLabs.solvedExcel,
+  }));
   const [excelCheckMsg, setExcelCheckMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // SQL State
-  const [activeSqlIdx, setActiveSqlIdx] = useState(0);
+  const [activeSqlIdx, setActiveSqlIdx] = useState(() =>
+    Math.min(Math.max(0, savedLabs.activeSqlIdx), SQL_CHALLENGES.length - 1)
+  );
   const [sqlInput, setSqlInput] = useState(
-    "SELECT po_id, supplier, lead_days FROM purchase_orders WHERE status = 'Delayed' ORDER BY lead_days DESC"
+    () =>
+      savedLabs.sqlInput ||
+      "SELECT po_id, supplier, lead_days FROM purchase_orders WHERE status = 'Delayed' ORDER BY lead_days DESC"
   );
   const [showSqlHint, setShowSqlHint] = useState(false);
-  const [solvedSql, setSolvedSql] = useState<Record<string, boolean>>({});
+  const [solvedSql, setSolvedSql] = useState<Record<string, boolean>>(() => ({
+    ...savedLabs.solvedSql,
+  }));
   const [sqlCheckMsg, setSqlCheckMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [activeSchemaTable, setActiveSchemaTable] = useState<'purchase_orders' | 'inventory' | 'shipments'>(
     'purchase_orders'
   );
+
+  useEffect(() => {
+    updateModuleWorkspace('labs', {
+      excelSqlSubMode: subMode,
+      activeExcelIdx,
+      formulaInput,
+      solvedExcel,
+      activeSqlIdx,
+      sqlInput,
+      solvedSql,
+    });
+  }, [
+    subMode,
+    activeExcelIdx,
+    formulaInput,
+    solvedExcel,
+    activeSqlIdx,
+    sqlInput,
+    solvedSql,
+    updateModuleWorkspace,
+  ]);
 
   const currentExcelChallenge = EXCEL_CHALLENGES[activeExcelIdx];
   const currentSqlChallenge = SQL_CHALLENGES[activeSqlIdx];

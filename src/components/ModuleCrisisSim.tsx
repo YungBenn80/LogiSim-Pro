@@ -31,6 +31,7 @@ import { getScenarioSceneKey, VisualSceneBanner } from './SupplyChainVisuals';
 import { CrisisSchematicVisual } from './CrisisVisuals';
 import { MorningShiftInbox } from './MorningShiftInbox';
 import { CrisisDebriefExtras } from './CrisisDebriefExtras';
+import { reconstructScenarioDecisions } from '../utils/sessionResume';
 import type { CrisisScenario, DifficultyLevel, ScenarioOption } from '../types';
 
 interface StageDecisionLog {
@@ -45,17 +46,47 @@ export function ModuleCrisisSim() {
     openAiMentorWithPrompt,
     pendingScenarioId,
     setPendingScenarioId,
+    sessionResume,
+    updateModuleWorkspace,
+    setLastActivity,
   } = useApp();
-  const [simMode, setSimMode] = useState<'scenarios' | 'shift'>('scenarios');
-  const [difficultyFilter, setDifficultyFilter] = useState<'All' | DifficultyLevel>('All');
-  const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
 
-  // Active simulation runtime state
-  const [stageIdx, setStageIdx] = useState(0);
+  const savedSim = sessionResume.scenarios;
+  const restoredScenario =
+    savedSim.activeScenarioId
+      ? ALL_SCENARIOS.find((s) => s.id === savedSim.activeScenarioId) ?? null
+      : null;
+
+  const [simMode, setSimMode] = useState<'scenarios' | 'shift'>(() =>
+    pendingScenarioId ? 'scenarios' : savedSim.simMode
+  );
+  const [difficultyFilter, setDifficultyFilter] = useState<'All' | DifficultyLevel>(
+    () => savedSim.difficultyFilter
+  );
+  const [activeScenarioId, setActiveScenarioId] = useState<string | null>(
+    () => restoredScenario?.id ?? null
+  );
+
+  // Active simulation runtime state (restored mid-flight!)
+  const [stageIdx, setStageIdx] = useState(() => {
+    if (!restoredScenario) return 0;
+    return Math.min(Math.max(0, savedSim.stageIdx), restoredScenario.stages.length - 1);
+  });
   const [guidedHint, setGuidedHint] = useState(false);
-  const [selectedOption, setSelectedOption] = useState<ScenarioOption | null>(null);
-  const [decisionLogs, setDecisionLogs] = useState<StageDecisionLog[]>([]);
-  const [finished, setFinished] = useState(false);
+  const [selectedOption, setSelectedOption] = useState<ScenarioOption | null>(() => {
+    if (!restoredScenario || !savedSim.selectedOptionId) return null;
+    const clampedIdx = Math.min(Math.max(0, savedSim.stageIdx), restoredScenario.stages.length - 1);
+    return (
+      restoredScenario.stages[clampedIdx]?.options.find((o) => o.id === savedSim.selectedOptionId) ??
+      null
+    );
+  });
+  const [decisionLogs, setDecisionLogs] = useState<StageDecisionLog[]>(() =>
+    reconstructScenarioDecisions(restoredScenario, savedSim.decisionOptionIds)
+  );
+  const [finished, setFinished] = useState(() =>
+    restoredScenario ? savedSim.finished : false
+  );
 
   const activeScenario: CrisisScenario | null = useMemo(
     () => ALL_SCENARIOS.find((s) => s.id === activeScenarioId) ?? null,
@@ -83,6 +114,59 @@ export function ModuleCrisisSim() {
       setPendingScenarioId(null);
     }
   }, [pendingScenarioId, setPendingScenarioId]);
+
+  useEffect(() => {
+    updateModuleWorkspace('scenarios', {
+      simMode,
+      difficultyFilter,
+      activeScenarioId,
+      stageIdx,
+      selectedOptionId: selectedOption?.id ?? null,
+      decisionOptionIds: decisionLogs.map((l) => l.option.id),
+      finished,
+    });
+
+    if (activeScenario) {
+      setLastActivity({
+        module: 'scenarios',
+        moduleBadge: 'Module B · Crisis Simulator',
+        title: `Case #${activeScenario.number}: ${activeScenario.title}`,
+        detail: finished
+          ? 'Completed debrief ready for review'
+          : `Stage ${stageIdx + 1} of ${activeScenario.stages.length}${selectedOption ? ' · Ready to advance' : ' · Decision pending'}`,
+        inProgress: !finished,
+      });
+    } else if (simMode === 'shift') {
+      setLastActivity({
+        module: 'scenarios',
+        moduleBadge: 'Module B · Crisis Simulator',
+        title: 'Morning Shift Operations Inbox',
+        detail: 'Timed 10-minute escalation triage',
+        inProgress: true,
+      });
+    } else {
+      const doneCount = Object.keys(progress.completedScenarios).length;
+      setLastActivity({
+        module: 'scenarios',
+        moduleBadge: 'Module B · Crisis Simulator',
+        title: '20-Scenario Crisis Catalog',
+        detail: `${doneCount}/${ALL_SCENARIOS.length} cases solved`,
+        inProgress: doneCount < ALL_SCENARIOS.length,
+      });
+    }
+  }, [
+    simMode,
+    difficultyFilter,
+    activeScenarioId,
+    activeScenario,
+    stageIdx,
+    selectedOption,
+    decisionLogs,
+    finished,
+    progress.completedScenarios,
+    updateModuleWorkspace,
+    setLastActivity,
+  ]);
 
   // Compute live KPI meters from baseline + all submitted decisions
   const liveKpis = useMemo(() => {
@@ -121,6 +205,7 @@ export function ModuleCrisisSim() {
       setStageIdx((i) => i + 1);
       setSelectedOption(null);
       setGuidedHint(false);
+      window.scrollTo({ top: 0, behavior: 'auto' });
     } else {
       // Score scenario deterministically based on decision quality
       const totalStages = decisionLogs.length || 1;
@@ -134,6 +219,7 @@ export function ModuleCrisisSim() {
         finalScore >= 85 ? 'Director-Ready' : finalScore >= 60 ? 'Solid Operator' : 'Needs Coaching';
       recordScenarioCompletion(activeScenario.id, finalScore, rating);
       setFinished(true);
+      window.scrollTo({ top: 0, behavior: 'auto' });
     }
   };
 

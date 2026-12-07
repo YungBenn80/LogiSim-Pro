@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
@@ -49,14 +49,38 @@ export function ModuleReadiness() {
     resetAllProgress,
     exportProgressJson,
     importProgressJson,
+    sessionResume,
+    updateModuleWorkspace,
+    setLastActivity,
   } = useApp();
 
-  const [selectedWeek, setSelectedWeek] = useState<'all' | '1' | '2' | '3' | '4'>('all');
+  const [selectedWeek, setSelectedWeek] = useState<'all' | '1' | '2' | '3' | '4'>(
+    () => sessionResume.readiness.selectedWeek
+  );
   const [backupMessage, setBackupMessage] = useState('');
   const [confirmResetAll, setConfirmResetAll] = useState(false);
   const [syncInput, setSyncInput] = useState('');
   const [syncCopied, setSyncCopied] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    updateModuleWorkspace('readiness', { selectedWeek });
+    setLastActivity({
+      module: 'readiness',
+      moduleBadge: 'Module F · 30-Day Plan',
+      title:
+        selectedWeek === 'all'
+          ? '30-Day Job-Readiness Roadmap'
+          : `30-Day Roadmap · Week ${selectedWeek}`,
+      detail: `${progress.roadmapDaysDone.length}/${ROADMAP_30_DAYS.length} days checked off`,
+      inProgress: progress.roadmapDaysDone.length < ROADMAP_30_DAYS.length,
+    });
+  }, [
+    selectedWeek,
+    progress.roadmapDaysDone.length,
+    updateModuleWorkspace,
+    setLastActivity,
+  ]);
 
   const handleCopySyncCode = async () => {
     const code = encodeSyncCode(progress);

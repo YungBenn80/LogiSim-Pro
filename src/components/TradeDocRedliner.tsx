@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -11,10 +11,16 @@ import { TRADE_DOC_DRILLS } from '../data/labs';
 import { useApp } from '../context/AppContext';
 
 export function TradeDocRedliner() {
-  const { progress, recordTradeDrill } = useApp();
-  const [activeDrillIdx, setActiveDrillIdx] = useState(0);
+  const { progress, recordTradeDrill, sessionResume, updateModuleWorkspace } = useApp();
+  const [activeDrillIdx, setActiveDrillIdx] = useState(() =>
+    Math.min(Math.max(0, sessionResume.labs.tradeDrillIdx), TRADE_DOC_DRILLS.length - 1)
+  );
   const [selectedField, setSelectedField] = useState<string | null>(null);
   const [showHint, setShowHint] = useState(false);
+
+  useEffect(() => {
+    updateModuleWorkspace('labs', { tradeDrillIdx: activeDrillIdx });
+  }, [activeDrillIdx, updateModuleWorkspace]);
 
   const drill = TRADE_DOC_DRILLS[activeDrillIdx];
   const isCompleted = !!progress.completedTradeDrills[drill.id];

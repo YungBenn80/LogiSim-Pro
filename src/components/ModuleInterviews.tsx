@@ -25,12 +25,23 @@ import {
 import { InterviewStarVisual } from './CrisisVisuals';
 
 export function ModuleInterviews() {
-  const { progress, recordInterviewScore, openAiMentorWithPrompt } = useApp();
-  const [selectedRoleId, setSelectedRoleId] = useState<string>(INTERVIEW_ROLES[0].id);
-  const [questionIdx, setQuestionIdx] = useState(0);
-  const [timedMode, setTimedMode] = useState(false);
-  const [timerPresetSecs, setTimerPresetSecs] = useState<90 | 180>(90);
-  const [secondsLeft, setSecondsLeft] = useState(90);
+  const {
+    progress,
+    recordInterviewScore,
+    openAiMentorWithPrompt,
+    sessionResume,
+    updateModuleWorkspace,
+    setLastActivity,
+  } = useApp();
+  const savedInt = sessionResume.interviews;
+  const [selectedRoleId, setSelectedRoleId] = useState<string>(() => {
+    const saved = savedInt.selectedRoleId;
+    return INTERVIEW_ROLES.some((r) => r.id === saved) ? saved : INTERVIEW_ROLES[0].id;
+  });
+  const [questionIdx, setQuestionIdx] = useState(() => savedInt.questionIdx);
+  const [timedMode, setTimedMode] = useState(() => savedInt.timedMode);
+  const [timerPresetSecs, setTimerPresetSecs] = useState<90 | 180>(() => savedInt.timerPresetSecs);
+  const [secondsLeft, setSecondsLeft] = useState<number>(() => savedInt.timerPresetSecs);
   const [showHint, setShowHint] = useState(true);
   const [showModelAnswer, setShowModelAnswer] = useState(false);
 
@@ -39,12 +50,50 @@ export function ModuleInterviews() {
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, string>>(() => ({ ...savedInt.drafts }));
   const [grades, setGrades] = useState<Record<string, InterviewGradeResult>>({});
 
   const activeRole =
     INTERVIEW_ROLES.find((r) => r.id === selectedRoleId) ?? INTERVIEW_ROLES[0];
-  const activeQuestion = activeRole.questions[questionIdx] ?? activeRole.questions[0];
+  const clampedQIdx = Math.min(Math.max(0, questionIdx), activeRole.questions.length - 1);
+  const activeQuestion = activeRole.questions[clampedQIdx] ?? activeRole.questions[0];
+
+  useEffect(() => {
+    updateModuleWorkspace('interviews', {
+      selectedRoleId,
+      questionIdx: clampedQIdx,
+      drafts,
+      timedMode,
+      timerPresetSecs,
+    });
+    const draftLen = (drafts[activeQuestion.id] ?? '').trim().length;
+    const prevScore = progress.interviewScores[activeQuestion.id];
+    setLastActivity({
+      module: 'interviews',
+      moduleBadge: 'Module E · Mock Interviews',
+      title: `${activeRole.title} · Q${clampedQIdx + 1} of ${activeRole.questions.length}`,
+      detail:
+        draftLen > 0 && !prevScore
+          ? `Draft in progress (${draftLen} chars saved)`
+          : prevScore
+          ? `Best score: ${prevScore}% · ${activeQuestion.type}`
+          : activeQuestion.type,
+      inProgress: !prevScore || draftLen > 0,
+    });
+  }, [
+    selectedRoleId,
+    clampedQIdx,
+    drafts,
+    timedMode,
+    timerPresetSecs,
+    activeRole.title,
+    activeRole.questions.length,
+    activeQuestion.id,
+    activeQuestion.type,
+    progress.interviewScores,
+    updateModuleWorkspace,
+    setLastActivity,
+  ]);
 
   useEffect(() => {
     setSecondsLeft(timerPresetSecs);

@@ -65,9 +65,14 @@ export function ModuleFormulaLabs() {
     deleteSavedCalculation,
     pendingLabTab,
     setPendingLabTab,
+    sessionResume,
+    updateModuleWorkspace,
+    setLastActivity,
   } = useApp();
 
-  const [activeLab, setActiveLab] = useState<LabTab>(() => pendingLabTab ?? 'inventory');
+  const [activeLab, setActiveLab] = useState<LabTab>(
+    () => pendingLabTab ?? sessionResume.labs.activeLab ?? 'inventory'
+  );
   const [guidedMode, setGuidedMode] = useState(true);
 
   useEffect(() => {
@@ -106,7 +111,35 @@ export function ModuleFormulaLabs() {
   const [cartonDims, setCartonDims] = useState({ l: 58, w: 38, h: 36, wt: 14 });
 
   // Global Trade & Incoterms inputs
-  const [selectedIncotermCode, setSelectedIncotermCode] = useState('CIF');
+  const [selectedIncotermCode, setSelectedIncotermCode] = useState(
+    () => sessionResume.labs.selectedIncotermCode || 'CIF'
+  );
+
+  useEffect(() => {
+    updateModuleWorkspace('labs', { activeLab, selectedIncotermCode });
+    const labTitles: Record<LabTab, string> = {
+      inventory: 'Inventory, EOQ & Safety Stock Lab',
+      freight: 'Freight Dim-Weight & Container Load Lab',
+      trade: `Incoterms® 2020 (${selectedIncotermCode}) & Trade Redliner`,
+      warehouse: 'Warehouse OTIF & Picking Lab',
+      procurement: 'Procurement TCO & Make-vs-Buy Lab',
+      excel_sql: 'Excel & SQL Operations Hiring Lab',
+    };
+    const quizDone = Object.values(progress.completedFormulaQuizzes).filter(Boolean).length;
+    setLastActivity({
+      module: 'labs',
+      moduleBadge: 'Module A · Formula Labs',
+      title: labTitles[activeLab],
+      detail: `${quizDone}/${FORMULA_QUIZZES.length} formula quizzes passed`,
+      inProgress: quizDone < FORMULA_QUIZZES.length,
+    });
+  }, [
+    activeLab,
+    selectedIncotermCode,
+    progress.completedFormulaQuizzes,
+    updateModuleWorkspace,
+    setLastActivity,
+  ]);
   const [landedInput, setLandedInput] = useState({
     fobValueUsd: 50000,
     internationalFreightUsd: 4200,

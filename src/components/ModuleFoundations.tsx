@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -44,8 +44,14 @@ export function ModuleFoundations() {
     setFoundationsTab: setActiveTab,
     markFoundationStageVisited,
     toggleGlossaryBookmark,
+    sessionResume,
+    updateModuleWorkspace,
+    setLastActivity,
   } = useApp();
-  const [selectedStageId, setSelectedStageId] = useState<string>(SUPPLY_CHAIN_STAGES[0].id);
+  const [selectedStageId, setSelectedStageId] = useState<string>(() => {
+    const saved = sessionResume.foundations.selectedStageId;
+    return SUPPLY_CHAIN_STAGES.some((s) => s.id === saved) ? saved : SUPPLY_CHAIN_STAGES[0].id;
+  });
 
   // Glossary state
   const [searchQuery, setSearchQuery] = useState('');
@@ -54,6 +60,45 @@ export function ModuleFoundations() {
 
   const selectedStage =
     SUPPLY_CHAIN_STAGES.find((s) => s.id === selectedStageId) ?? SUPPLY_CHAIN_STAGES[0];
+
+  useEffect(() => {
+    updateModuleWorkspace('foundations', { tab: activeTab, selectedStageId });
+    const visitedCount = progress.foundationsVisitedStages.length;
+    if (activeTab === 'flow') {
+      setLastActivity({
+        module: 'foundations',
+        moduleBadge: 'Module 0 · Foundations',
+        title: `Stage ${selectedStage.order}: ${selectedStage.title}`,
+        detail: `${visitedCount}/${SUPPLY_CHAIN_STAGES.length} stages explored`,
+        inProgress: visitedCount < SUPPLY_CHAIN_STAGES.length,
+      });
+    } else if (activeTab === 'schedule') {
+      setLastActivity({
+        module: 'foundations',
+        moduleBadge: 'Module 0 · Foundations',
+        title: 'Coordinator 8AM–5PM Routine',
+        detail: 'Daily operations timeline walkthrough',
+        inProgress: true,
+      });
+    } else {
+      setLastActivity({
+        module: 'foundations',
+        moduleBadge: 'Module 0 · Foundations',
+        title: 'Supply Chain & SAP Glossary',
+        detail: `${progress.glossaryBookmarked.length} terms bookmarked`,
+        inProgress: false,
+      });
+    }
+  }, [
+    activeTab,
+    selectedStageId,
+    selectedStage.order,
+    selectedStage.title,
+    progress.foundationsVisitedStages.length,
+    progress.glossaryBookmarked.length,
+    updateModuleWorkspace,
+    setLastActivity,
+  ]);
 
   const handleSelectStage = (stageId: string) => {
     setSelectedStageId(stageId);

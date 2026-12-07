@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -28,25 +28,82 @@ const ACTION_OPTIONS: { action: OrderAction; label: string; short: string }[] = 
 ];
 
 export function ModuleErpSandbox() {
-  const { progress, recordErpOrderResult, markCsvTriageCompleted } = useApp();
-  const [activeTab, setActiveTab] = useState<'queue' | 'csv'>('queue');
+  const {
+    progress,
+    recordErpOrderResult,
+    markCsvTriageCompleted,
+    sessionResume,
+    updateModuleWorkspace,
+    setLastActivity,
+  } = useApp();
+  const savedErp = sessionResume.erp;
+  const [activeTab, setActiveTab] = useState<'queue' | 'csv'>(() => savedErp.activeTab);
   const [guidedMode, setGuidedMode] = useState(true);
 
   // Order Queue state
-  const [selectedOrderId, setSelectedOrderId] = useState<string>(ERP_ORDER_QUEUE[0].orderId);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>(() => {
+    const saved = savedErp.selectedOrderId;
+    return ERP_ORDER_QUEUE.some((o) => o.orderId === saved) ? saved : ERP_ORDER_QUEUE[0].orderId;
+  });
   const [orderFeedback, setOrderFeedback] = useState<
     Record<string, { chosen: OrderAction; correct: boolean }>
-  >({});
+  >(
+    () =>
+      savedErp.orderFeedback as Record<string, { chosen: OrderAction; correct: boolean }>
+  );
 
   // CSV Triage Lab state
   const [rows, setRows] = useState<CsvTriageRow[]>(() =>
-    CSV_TRIAGE_DATASET.map((r) => ({ ...r }))
+    savedErp.csvRows && savedErp.csvRows.length > 0
+      ? savedErp.csvRows.map((r) => ({ ...r }))
+      : CSV_TRIAGE_DATASET.map((r) => ({ ...r }))
   );
-  const [csvAnalyzed, setCsvAnalyzed] = useState(false);
+  const [csvAnalyzed, setCsvAnalyzed] = useState(() => savedErp.csvAnalyzed);
 
   const selectedOrder =
     ERP_ORDER_QUEUE.find((o) => o.orderId === selectedOrderId) ?? ERP_ORDER_QUEUE[0];
   const resolvedCount = Object.values(progress.erpOrdersResolved).filter(Boolean).length;
+
+  useEffect(() => {
+    updateModuleWorkspace('erp', {
+      activeTab,
+      selectedOrderId,
+      orderFeedback,
+      csvRows: rows,
+      csvAnalyzed,
+    });
+    if (activeTab === 'queue') {
+      setLastActivity({
+        module: 'erp',
+        moduleBadge: 'Module C · ERP / WMS / TMS',
+        title: `Order Audit · ${selectedOrder.orderId} (${selectedOrder.customer})`,
+        detail: `${resolvedCount}/${ERP_ORDER_QUEUE.length} orders resolved`,
+        inProgress: resolvedCount < ERP_ORDER_QUEUE.length,
+      });
+    } else {
+      setLastActivity({
+        module: 'erp',
+        moduleBadge: 'Module C · ERP / WMS / TMS',
+        title: 'Messy CSV Inventory Triage Lab',
+        detail: progress.csvTriageCompleted
+          ? 'Dataset cleaned & ABC-XYZ analyzed'
+          : `${rows.length} rows in workbench · In progress`,
+        inProgress: !progress.csvTriageCompleted,
+      });
+    }
+  }, [
+    activeTab,
+    selectedOrderId,
+    selectedOrder.orderId,
+    selectedOrder.customer,
+    orderFeedback,
+    rows,
+    csvAnalyzed,
+    resolvedCount,
+    progress.csvTriageCompleted,
+    updateModuleWorkspace,
+    setLastActivity,
+  ]);
 
   const handleOrderDecision = (action: OrderAction) => {
     const correct = action === selectedOrder.expectedAction;

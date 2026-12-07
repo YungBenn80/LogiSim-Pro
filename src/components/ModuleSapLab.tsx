@@ -39,19 +39,30 @@ export function ModuleSapLab() {
     recordSapFlashScore,
     pendingSapTab,
     setPendingSapTab,
+    sessionResume,
+    updateModuleWorkspace,
+    setLastActivity,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<SapTab>('mm');
+  const savedSap = sessionResume.sap;
+  const [activeTab, setActiveTab] = useState<SapTab>(() =>
+    pendingSapTab
+      ? pendingSapTab === 'tickets' || pendingSapTab === 'flashcards'
+        ? 'drills'
+        : 'mm'
+      : savedSap.activeTab
+  );
   const [guidedMode, setGuidedMode] = useState(true);
-  const [examMode, setExamMode] = useState(false);
+  const [examMode, setExamMode] = useState(() => savedSap.examMode);
   const [tcodeInput, setTcodeInput] = useState('');
   const [tcodeFeedback, setTcodeFeedback] = useState<{ ok: boolean; text: string } | null>(null);
-  const [stepIdxByTrack, setStepIdxByTrack] = useState<Record<string, number>>({
+  const [stepIdxByTrack, setStepIdxByTrack] = useState<Record<string, number>>(() => ({
     mm: 0,
     sd: 0,
     ewm: 0,
     tm: 0,
-  });
+    ...savedSap.stepIdxByTrack,
+  }));
 
   useEffect(() => {
     if (pendingSapTab) {
@@ -100,10 +111,12 @@ export function ModuleSapLab() {
       text: `Unknown T-Code "${raw}". Try ME51N, ME21N, MIGO, MIRO, VA01, VL01N, VL02N, VF01, /SCWM/PRDI, /SCWM/WAVE, or PI01.`,
     });
   };
-  const [formValues, setFormValues] = useState<Record<string, Record<string, string>>>({});
+  const [formValues, setFormValues] = useState<Record<string, Record<string, string>>>(() => ({
+    ...savedSap.formValues,
+  }));
   const [stepStatus, setStepStatus] = useState<
     Record<string, { passed: boolean; message: string; docNo?: string }>
-  >({});
+  >(() => ({ ...savedSap.stepStatus }));
 
   // Flash Drill state
   const [flashActive, setFlashActive] = useState(false);
@@ -114,7 +127,9 @@ export function ModuleSapLab() {
   const [flashFinished, setFlashFinished] = useState(false);
 
   // Error Ticket state
-  const [ticketPicks, setTicketPicks] = useState<Record<string, string>>({});
+  const [ticketPicks, setTicketPicks] = useState<Record<string, string>>(() => ({
+    ...savedSap.ticketPicks,
+  }));
 
   useEffect(() => {
     if (!flashActive || flashFinished) return;
@@ -131,8 +146,56 @@ export function ModuleSapLab() {
   }, [flashActive, flashFinished, flashTimeLeft, flashScore, recordSapFlashScore]);
 
   const currentTrack: SapTrack | undefined = SAP_TRACKS.find((t) => t.id === activeTab);
-  const activeStepIdx = currentTrack ? stepIdxByTrack[currentTrack.id] ?? 0 : 0;
+  const activeStepIdx = currentTrack
+    ? Math.min(Math.max(0, stepIdxByTrack[currentTrack.id] ?? 0), currentTrack.steps.length - 1)
+    : 0;
   const activeStep = currentTrack ? currentTrack.steps[activeStepIdx] : null;
+
+  useEffect(() => {
+    updateModuleWorkspace('sap', {
+      activeTab,
+      stepIdxByTrack,
+      formValues,
+      stepStatus,
+      ticketPicks,
+      examMode,
+    });
+
+    if (currentTrack && activeStep) {
+      const trackDone = currentTrack.steps.filter((s) => progress.sapStepsCompleted[s.id]).length;
+      const hasDraft = Object.values(formValues[activeStep.id] ?? {}).some((v) => v.trim().length > 0);
+      setLastActivity({
+        module: 'sap',
+        moduleBadge: `Module D · SAP ${currentTrack.name}`,
+        title: `${activeStep.tcode} — ${activeStep.title}`,
+        detail: `Step ${activeStepIdx + 1} of ${currentTrack.steps.length}${hasDraft && !progress.sapStepsCompleted[activeStep.id] ? ' · Draft saved' : ` · ${trackDone}/${currentTrack.steps.length} posted`}`,
+        inProgress: trackDone < currentTrack.steps.length,
+      });
+    } else {
+      const ticketsDone = Object.values(progress.sapTicketsResolved).filter(Boolean).length;
+      setLastActivity({
+        module: 'sap',
+        moduleBadge: 'Module D · SAP S/4HANA',
+        title: 'T-Code Flash Drills & Support Tickets',
+        detail: `${ticketsDone}/${SAP_ERROR_TICKETS.length} error tickets resolved`,
+        inProgress: ticketsDone < SAP_ERROR_TICKETS.length,
+      });
+    }
+  }, [
+    activeTab,
+    stepIdxByTrack,
+    formValues,
+    stepStatus,
+    ticketPicks,
+    examMode,
+    currentTrack,
+    activeStep,
+    activeStepIdx,
+    progress.sapStepsCompleted,
+    progress.sapTicketsResolved,
+    updateModuleWorkspace,
+    setLastActivity,
+  ]);
 
   const handleFieldChange = (stepId: string, fieldKey: string, value: string) => {
     setFormValues((prev) => ({

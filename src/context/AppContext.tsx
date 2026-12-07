@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type {
   AIMentorSettings,
   CompetencyKey,
@@ -24,6 +24,24 @@ import { SAP_ERROR_TICKETS, SAP_TRACKS } from '../data/sapLab';
 import { INTERVIEW_ROLES } from '../data/interviews';
 import { ROADMAP_30_DAYS } from '../data/roadmap';
 import { findGlossaryEntry } from '../data/glossary';
+import {
+  clearModuleWorkspace,
+  DEFAULT_SESSION_RESUME_STATE,
+  loadSessionResumeState,
+  resolveLaunchModule,
+  saveSessionResumeState,
+  type ActivityResumeSummary,
+  type SessionResumeState,
+} from '../utils/sessionResume';
+
+type WorkspaceModuleKey =
+  | 'foundations'
+  | 'labs'
+  | 'scenarios'
+  | 'erp'
+  | 'sap'
+  | 'interviews'
+  | 'readiness';
 
 interface AppContextValue {
   theme: 'light' | 'dark';
@@ -80,6 +98,16 @@ interface AppContextValue {
   resetAllProgress: () => void;
   importProgressJson: (jsonStr: string) => boolean;
   exportProgressJson: () => string;
+  sessionResume: SessionResumeState;
+  resumedOnLaunch: ActivityResumeSummary | null;
+  dismissResumedBanner: () => void;
+  updateModuleWorkspace: <K extends WorkspaceModuleKey>(
+    module: K,
+    patch: Partial<SessionResumeState[K]>
+  ) => void;
+  setLastActivity: (activity: Omit<ActivityResumeSummary, 'updatedAt'>) => void;
+  saveModuleScrollY: (module: ModuleId, scrollY: number) => void;
+  resumeLastActivity: () => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -125,9 +153,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
-  const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
-  const [foundationsTab, setFoundationsTab] = useState<'flow' | 'schedule' | 'glossary'>('flow');
   const [progress, setProgress] = useState<UserProgressState>(() => loadProgressState());
+  const [sessionResume, setSessionResume] = useState<SessionResumeState>(() =>
+    loadSessionResumeState()
+  );
+
+  const [activeModule, setActiveModuleState] = useState<ModuleId>(() => {
+    const initialProgress = loadProgressState();
+    const initialSession = loadSessionResumeState();
+    return resolveLaunchModule(initialSession, initialProgress.onboardingCompleted);
+  });
+
+  const [resumedOnLaunch, setResumedOnLaunch] = useState<ActivityResumeSummary | null>(() => {
+    const initialProgress = loadProgressState();
+    const initialSession = loadSessionResumeState();
+    const launchModule = resolveLaunchModule(initialSession, initialProgress.onboardingCompleted);
+    if (launchModule === 'dashboard') return null;
+    if (initialSession.lastActivity && initialSession.lastActivity.module === launchModule) {
+      return initialSession.lastActivity;
+    }
+    return {
+      module: launchModule,
+      moduleBadge: 'Resumed Session',
+      title: `Returned to ${launchModule.charAt(0).toUpperCase()}${launchModule.slice(1)}`,
+      detail: 'Picked up right where you left off',
+      inProgress: true,
+      updatedAt: new Date().toISOString(),
+    };
+  });
+
+  const [foundationsTab, setFoundationsTabState] = useState<'flow' | 'schedule' | 'glossary'>(
+    () => loadSessionResumeState().foundations.tab
+  );
   const [activeGlossaryEntry, setActiveGlossaryEntry] = useState<GlossaryEntry | null>(null);
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [aiPresetPrompt, setAiPresetPrompt] = useState('');
@@ -153,6 +210,101 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     saveProgressState(progress);
   }, [progress]);
+
+  useEffect(() => {
+    saveSessionResumeState(sessionResume);
+  }, [sessionResume]);
+
+  const setActiveModule = useCallback((module: ModuleId) => {
+    setActiveModuleState(module);
+    setResumedOnLaunch(null);
+    setSessionResume((prev) =>
+      prev.activeModule === module ? prev : { ...prev, activeModule: module }
+    );
+  }, []);
+
+  const setFoundationsTab = useCallback((tab: 'flow' | 'schedule' | 'glossary') => {
+    setFoundationsTabState(tab);
+    setSessionResume((prev) =>
+      prev.foundations.tab === tab
+        ? prev
+        : { ...prev, foundations: { ...prev.foundations, tab } }
+    );
+  }, []);
+
+  const dismissResumedBanner = useCallback(() => setResumedOnLaunch(null), []);
+
+  const updateModuleWorkspace = useCallback(
+    <K extends WorkspaceModuleKey>(module: K, patch: Partial<SessionResumeState[K]>) => {
+      setSessionResume((prev) => {
+        const current = prev[module];
+        let changed = false;
+        for (const [k, v] of Object.entries(patch)) {
+          if ((current as unknown as Record<string, unknown>)[k] !== v) {
+            changed = true;
+            break;
+          }
+        }
+        if (!changed) return prev;
+        return {
+          ...prev,
+          [module]: {
+            ...current,
+            ...patch,
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const setLastActivity = useCallback((activity: Omit<ActivityResumeSummary, 'updatedAt'>) => {
+    setSessionResume((prev) => {
+      const cur = prev.lastActivity;
+      if (
+        cur &&
+        cur.module === activity.module &&
+        cur.moduleBadge === activity.moduleBadge &&
+        cur.title === activity.title &&
+        cur.detail === activity.detail &&
+        cur.inProgress === activity.inProgress
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        lastActivity: {
+          ...activity,
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
+  }, []);
+
+  const saveModuleScrollY = useCallback((module: ModuleId, scrollY: number) => {
+    const rounded = Math.max(0, Math.round(scrollY));
+    setSessionResume((prev) => {
+      if (prev.scrollYByModule[module] === rounded) return prev;
+      return {
+        ...prev,
+        scrollYByModule: {
+          ...prev.scrollYByModule,
+          [module]: rounded,
+        },
+      };
+    });
+  }, []);
+
+  const resumeLastActivity = useCallback(() => {
+    setSessionResume((prev) => {
+      if (!prev.lastActivity) return prev;
+      setActiveModuleState(prev.lastActivity.module);
+      setResumedOnLaunch(null);
+      return prev.activeModule === prev.lastActivity.module
+        ? prev
+        : { ...prev, activeModule: prev.lastActivity.module };
+    });
+  }, []);
 
   const readiness = useMemo(
     () =>
@@ -380,10 +532,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const resetModule = (module: Exclude<ModuleId, 'dashboard'>) => {
     setProgress((prev) => resetModuleInState(prev, module));
+    setSessionResume((prev) => clearModuleWorkspace(prev, module));
   };
 
   const resetAllProgress = () => {
     setProgress({ ...DEFAULT_PROGRESS_STATE, onboardingCompleted: true });
+    setSessionResume({ ...DEFAULT_SESSION_RESUME_STATE, activeModule: 'dashboard' });
+    setActiveModuleState('dashboard');
+    setResumedOnLaunch(null);
   };
 
   const importProgressJson = (jsonStr: string): boolean => {
@@ -453,6 +609,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         resetAllProgress,
         importProgressJson,
         exportProgressJson,
+        sessionResume,
+        resumedOnLaunch,
+        dismissResumedBanner,
+        updateModuleWorkspace,
+        setLastActivity,
+        saveModuleScrollY,
+        resumeLastActivity,
       }}
     >
       {children}
