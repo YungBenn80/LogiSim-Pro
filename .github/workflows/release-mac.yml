@@ -2,6 +2,8 @@ name: Release macOS DMG & Auto-Updater
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -10,6 +12,10 @@ on:
         description: 'Release version (e.g. 1.0.1). Leave blank to auto-bump next patch version.'
         required: false
         default: ''
+
+concurrency:
+  group: release-mac-installer
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -41,6 +47,7 @@ jobs:
             NEXT_VER="${{ github.event.inputs.version }}"
             NEXT_VER="${NEXT_VER#v}"
           else
+            git fetch --tags --force >/dev/null 2>&1 || true
             LATEST_TAG=$(git tag --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
             if [[ -n "$LATEST_TAG" ]]; then
               BASE_VER="${LATEST_TAG#v}"
