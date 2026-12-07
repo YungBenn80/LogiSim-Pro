@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
@@ -10,6 +10,7 @@ import {
   Database,
   Flame,
   MessageSquare,
+  Target,
   Terminal,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -20,16 +21,42 @@ import { SAP_TRACKS } from '../data/sapLab';
 import { COMPETENCY_META } from '../data/roadmap';
 import {
   AnimatedNumber,
+  AnimatedTabs,
   EASE_OUT_EXPO,
   ReadinessRing,
   StaggerGroup,
   StaggerItem,
+  TabPanelTransition,
 } from './MotionPrimitives';
 import { SCENE_ASSETS } from './SupplyChainVisuals';
+import { CareerReadinessWidget } from './CareerReadinessWidget';
+import { AchievementsSection } from './AchievementsSection';
+import { buildWeakSpotQueue, type WeakSpotItem } from '../utils/opsLabsEngine';
 import type { CompetencyKey, ModuleId } from '../types';
 
+type DashboardTab = 'overview' | 'badges' | 'modules';
+
 export function DashboardHome() {
-  const { setActiveModule, readiness, progress, xpInfo, openAiMentorWithPrompt } = useApp();
+  const {
+    setActiveModule,
+    setPendingScenarioId,
+    setPendingLabTab,
+    setPendingSapTab,
+    readiness,
+    progress,
+    xpInfo,
+    openAiMentorWithPrompt,
+  } = useApp();
+
+  const [activeView, setActiveView] = useState<DashboardTab>('overview');
+  const weakSpotQueue = useMemo(() => buildWeakSpotQueue(progress), [progress]);
+
+  const handleLaunchWeakSpot = (item: WeakSpotItem) => {
+    if (item.scenarioId) setPendingScenarioId(item.scenarioId);
+    if (item.labTab) setPendingLabTab(item.labTab);
+    if (item.sapTab) setPendingSapTab(item.sapTab);
+    setActiveModule(item.targetModule);
+  };
 
   const scenariosCompleted = Object.keys(progress.completedScenarios).length;
   const erpDone = Object.values(progress.erpOrdersResolved).filter(Boolean).length;
@@ -229,6 +256,23 @@ export function DashboardHome() {
         </div>
       </motion.section>
 
+      {/* Dashboard Focused Sub-View Switcher (keeps overview scannable & crisp) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <AnimatedTabs
+          layoutId="dashboard-subview-tabs"
+          activeId={activeView}
+          onChange={setActiveView}
+          tabs={[
+            { id: 'overview', label: 'Overview & Review Queue' },
+            { id: 'badges', label: 'Milestones & Badges' },
+            { id: 'modules', label: 'All 7 Modules & Skills' },
+          ]}
+        />
+      </div>
+
+      <TabPanelTransition panelKey={activeView}>
+      {activeView === 'overview' && (
+      <div className="space-y-7">
       {/* 4-Metric Full-Width Operational Strip with Staggered Lift */}
       <StaggerGroup
         className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
@@ -281,6 +325,69 @@ export function DashboardHome() {
           </div>
         </StaggerItem>
       </StaggerGroup>
+
+      {/* Interactive Career Readiness Dashboard Radial Progress Widget */}
+      <CareerReadinessWidget showReadinessLink={true} />
+
+      {/* Spaced-Repetition Weak-Spot Review Queue */}
+      {weakSpotQueue.length > 0 && (
+        <section className="surface-card rounded-2xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5 dark:border-[#213538]">
+            <div>
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-teal-700 dark:text-teal-300">
+                <Target className="h-3.5 w-3.5" />
+                <span>Spaced-Repetition Focus Queue</span>
+              </div>
+              <h3 className="mt-0.5 font-display text-lg font-bold text-slate-900 dark:text-white">
+                High-Impact Weak Spots to Sharpen Next
+              </h3>
+            </div>
+            <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {weakSpotQueue.length} targeted drills
+            </span>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {weakSpotQueue.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/75 p-4 space-y-3 dark:border-[#243B3F] dark:bg-[#152528]"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-semibold text-indigo-700 dark:text-teal-300">
+                      {item.category}
+                    </span>
+                    <span
+                      className={`font-mono font-semibold uppercase ${
+                        item.priority === 'high'
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-slate-400'
+                      }`}
+                    >
+                      {item.priority === 'high' ? 'Priority' : 'Next'}
+                    </span>
+                  </div>
+                  <h4 className="font-display text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                    {item.title}
+                  </h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {item.reason}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleLaunchWeakSpot(item)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-900 dark:text-teal-300 dark:hover:text-teal-200 cursor-pointer whitespace-nowrap"
+                >
+                  <span>{item.actionLabel}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* "Day 1 on the Job" Guided Path */}
       <section className="surface-card rounded-2xl p-6">
@@ -340,8 +447,15 @@ export function DashboardHome() {
           ))}
         </StaggerGroup>
       </section>
+      </div>
+      )}
 
-      {/* All 7 Modules Directory + Live Competency Bars */}
+      {activeView === 'badges' && (
+        <AchievementsSection />
+      )}
+
+      {activeView === 'modules' && (
+      /* All 7 Modules Directory + Live Competency Bars */
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="lg:col-span-8 space-y-4">
           <div className="flex items-center justify-between">
@@ -431,6 +545,8 @@ export function DashboardHome() {
           </div>
         </section>
       </div>
+      )}
+      </TabPanelTransition>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Bot,
@@ -6,6 +6,8 @@ import {
   Clock,
   FileText,
   Lightbulb,
+  Mic,
+  MicOff,
   Send,
   Sparkles,
 } from 'lucide-react';
@@ -27,9 +29,15 @@ export function ModuleInterviews() {
   const [selectedRoleId, setSelectedRoleId] = useState<string>(INTERVIEW_ROLES[0].id);
   const [questionIdx, setQuestionIdx] = useState(0);
   const [timedMode, setTimedMode] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(180);
+  const [timerPresetSecs, setTimerPresetSecs] = useState<90 | 180>(90);
+  const [secondsLeft, setSecondsLeft] = useState(90);
   const [showHint, setShowHint] = useState(true);
   const [showModelAnswer, setShowModelAnswer] = useState(false);
+
+  // Browser-native Web Speech API dictation (100% free, zero API keys)
+  const [isListening, setIsListening] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [grades, setGrades] = useState<Record<string, InterviewGradeResult>>({});
@@ -39,9 +47,92 @@ export function ModuleInterviews() {
   const activeQuestion = activeRole.questions[questionIdx] ?? activeRole.questions[0];
 
   useEffect(() => {
-    setSecondsLeft(180);
+    setSecondsLeft(timerPresetSecs);
     setShowModelAnswer(false);
-  }, [activeQuestion.id, timedMode]);
+  }, [activeQuestion.id, timedMode, timerPresetSecs]);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+    };
+  }, []);
+
+  const toggleVoiceDictation = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const w = window as unknown as {
+      SpeechRecognition?: new () => {
+        continuous: boolean;
+        interimResults: boolean;
+        lang: string;
+        onresult: (ev: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        continuous: boolean;
+        interimResults: boolean;
+        lang: string;
+        onresult: (ev: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+
+    const SpeechCtor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!SpeechCtor) {
+      setVoiceNotice('Voice dictation requires Chrome, Edge, or Safari with microphone access. You can type your answer below.');
+      return;
+    }
+
+    try {
+      const rec = new SpeechCtor();
+      rec.continuous = true;
+      rec.interimResults = false;
+      rec.lang = 'en-US';
+      const targetQuestionId = activeQuestion.id;
+
+      rec.onresult = (event) => {
+        let added = '';
+        for (let i = 0; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            added += `${event.results[i][0].transcript.trim()} `;
+          }
+        }
+        if (added.trim()) {
+          setDrafts((prev) => ({
+            ...prev,
+            [targetQuestionId]: `${prev[targetQuestionId] ? `${prev[targetQuestionId].trim()} ` : ''}${added.trim()}`,
+          }));
+        }
+      };
+
+      rec.onerror = () => {
+        setIsListening(false);
+        setVoiceNotice('Microphone access unavailable or cancelled. You can continue typing your response.');
+      };
+
+      rec.onend = () => {
+        setIsListening(false);
+      };
+
+      recognitionRef.current = rec;
+      rec.start();
+      setVoiceNotice(null);
+      setIsListening(true);
+    } catch {
+      setIsListening(false);
+      setVoiceNotice('Unable to start browser speech recognition in this environment.');
+    }
+  };
 
   useEffect(() => {
     if (!timedMode || secondsLeft <= 0) return;
@@ -93,20 +184,30 @@ export function ModuleInterviews() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setTimedMode((t) => !t)}
             aria-pressed={timedMode}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               timedMode
                 ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-600/60 dark:bg-amber-950/50 dark:text-amber-200'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-[#2A4448] dark:bg-[#17282B] dark:text-slate-200 dark:hover:bg-[#1F3438]'
             }`}
           >
             <Clock className="h-3.5 w-3.5" />
-            {timedMode ? `Timed Mode: ${formatClock(secondsLeft)}` : 'Untimed Practice'}
+            {timedMode ? `Recruiter Timer: ${formatClock(secondsLeft)}` : 'Start Timed Screen'}
           </button>
+
+          {timedMode && (
+            <button
+              type="button"
+              onClick={() => setTimerPresetSecs((p) => (p === 90 ? 180 : 90))}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:border-[#2A4448] dark:bg-[#17282B] dark:text-slate-200"
+            >
+              {timerPresetSecs}s Limit
+            </button>
+          )}
 
           <button
             type="button"
@@ -254,17 +355,35 @@ export function ModuleInterviews() {
                 >
                   Your Spoken / Written Interview Response
                 </label>
-                {activeQuestion.starTemplate && (
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={handleInsertStarTemplate}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:text-indigo-900 dark:text-teal-300 dark:hover:text-teal-200 whitespace-nowrap"
+                    onClick={toggleVoiceDictation}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      isListening
+                        ? 'border-rose-400 bg-rose-50 text-rose-700 dark:border-rose-500/60 dark:bg-rose-950/50 dark:text-rose-200'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-teal-400 dark:border-[#2A4448] dark:bg-[#17282B] dark:text-slate-200'
+                    }`}
                   >
-                    <FileText className="h-3.5 w-3.5" />
-                    Insert Beginner STAR Template
+                    {isListening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+                    {isListening ? 'Stop Dictation' : 'Voice Dictate (Free)'}
                   </button>
-                )}
+                  {activeQuestion.starTemplate && (
+                    <button
+                      type="button"
+                      onClick={handleInsertStarTemplate}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:text-indigo-900 dark:text-teal-300 dark:hover:text-teal-200 whitespace-nowrap cursor-pointer"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      Insert Beginner STAR Template
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {voiceNotice && (
+                <p className="text-xs text-amber-700 dark:text-amber-300">{voiceNotice}</p>
+              )}
 
               {/* Live Interactive STAR Structure Tracker */}
               <InterviewStarVisual draft={currentDraft} />

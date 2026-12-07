@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bot, HelpCircle, Moon, PanelLeftClose, PanelLeftOpen, Sun } from 'lucide-react';
+import { Bot, HelpCircle, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun } from 'lucide-react';
 import type { ModuleId } from '../types';
 import { useApp } from '../context/AppContext';
 import { LogiSimLogo } from './LogiSimLogo';
@@ -19,14 +19,16 @@ const MODULE_BREADCRUMBS: Record<ModuleId, { section: string; title: string }> =
 
 interface HeaderProps {
   sidebarOpen: boolean;
+  isDesktop: boolean;
   onToggleSidebar: () => void;
 }
 
-export function Header({ sidebarOpen, onToggleSidebar }: HeaderProps) {
+export function Header({ sidebarOpen, isDesktop, onToggleSidebar }: HeaderProps) {
   const {
     activeModule,
     setActiveModule,
     setAiModalOpen,
+    setCommandPaletteOpen,
     setTourOpen,
     progress,
     xpInfo,
@@ -34,47 +36,63 @@ export function Header({ sidebarOpen, onToggleSidebar }: HeaderProps) {
     toggleTheme,
   } = useApp();
   const crumb = MODULE_BREADCRUMBS[activeModule];
+  const showHeaderBrand = !isDesktop || !sidebarOpen;
 
   return (
-    <header className="sticky top-0 z-20 flex h-15 items-center justify-between gap-4 border-b border-slate-200/80 bg-[#eef2f1]/85 px-4 backdrop-blur-md transition-colors duration-200 dark:border-[#213538] dark:bg-[#0b1416]/85 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-20 flex h-15 items-center justify-between gap-2 border-b border-slate-200/80 bg-[#eef2f1]/85 px-3 backdrop-blur-md transition-colors duration-200 dark:border-[#213538] dark:bg-[#0b1416]/85 sm:gap-4 sm:px-6 lg:px-8">
       {/* Left: Sidebar Toggle Button + Smooth Animated Breadcrumb */}
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         <button
           type="button"
           onClick={onToggleSidebar}
           aria-expanded={sidebarOpen}
           aria-controls="primary-navigation-sidebar"
           aria-label={sidebarOpen ? 'Hide navigation sidebar' : 'Show navigation sidebar'}
-          title={sidebarOpen ? 'Hide Sidebar (Ctrl+B)' : 'Expand Sidebar (Ctrl+B)'}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-[#284044] dark:bg-[#132225] dark:text-slate-200 dark:hover:border-teal-500/50 dark:hover:bg-[#192D31] dark:hover:text-white whitespace-nowrap shrink-0"
+          title={sidebarOpen ? 'Minimize Menu (Ctrl+B)' : 'Expand Menu (Ctrl+B)'}
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-2 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition-colors duration-200 hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-[#284044] dark:bg-[#132225] dark:text-slate-200 dark:hover:border-teal-500/50 dark:hover:bg-[#192D31] dark:hover:text-white whitespace-nowrap shrink-0 sm:px-2.5"
         >
-          {sidebarOpen ? (
-            <PanelLeftClose className="h-4 w-4 text-teal-700 dark:text-teal-300" />
-          ) : (
-            <PanelLeftOpen className="h-4 w-4 text-teal-700 dark:text-teal-300" />
-          )}
+          <span className="relative flex h-4 w-4 items-center justify-center">
+            {sidebarOpen ? (
+              <PanelLeftClose className="h-4 w-4 text-teal-700 dark:text-teal-300 transition-transform duration-200" />
+            ) : (
+              <PanelLeftOpen className="h-4 w-4 text-teal-700 dark:text-teal-300 transition-transform duration-200" />
+            )}
+          </span>
           <span className="hidden sm:inline">{sidebarOpen ? 'Hide Menu' : 'Menu'}</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveModule('dashboard')}
-          aria-label="LogiSim Pro Home"
-          className="group inline-flex items-center gap-2 rounded-lg py-0.5 pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 whitespace-nowrap shrink-0"
-        >
-          <LogiSimLogo
-            size="sm"
-            className="transition-transform duration-200 group-hover:scale-105"
-          />
-          <span className="hidden lg:inline font-display text-sm font-bold tracking-tight text-slate-900 dark:text-white">
-            LogiSim <span className="text-indigo-700 dark:text-teal-300">Pro</span>
-          </span>
-        </button>
+        <AnimatePresence initial={false}>
+          {showHeaderBrand && (
+            <motion.div
+              key="header-brand-lockup"
+              initial={{ opacity: 0, width: 0, marginRight: -12 }}
+              animate={{ opacity: 1, width: 'auto', marginRight: 0 }}
+              exit={{ opacity: 0, width: 0, marginRight: -12 }}
+              transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
+              className="flex items-center gap-2 overflow-hidden shrink-0 sm:gap-3"
+            >
+              <button
+                type="button"
+                onClick={() => setActiveModule('dashboard')}
+                aria-label="LogiSim Pro Home"
+                className="group inline-flex items-center gap-2 rounded-lg py-0.5 pr-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 whitespace-nowrap shrink-0 sm:pr-1"
+              >
+                <LogiSimLogo
+                  size="sm"
+                  className="transition-transform duration-200 group-hover:scale-105"
+                />
+                <span className="hidden lg:inline font-display text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+                  LogiSim <span className="text-indigo-700 dark:text-teal-300">Pro</span>
+                </span>
+              </button>
 
-        <span
-          className="hidden sm:inline-block h-4 w-px bg-slate-300/80 dark:bg-[#284044] shrink-0"
-          aria-hidden="true"
-        />
+              <span
+                className="hidden sm:inline-block h-4 w-px bg-slate-300/80 dark:bg-[#284044] shrink-0"
+                aria-hidden="true"
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
@@ -98,8 +116,8 @@ export function Header({ sidebarOpen, onToggleSidebar }: HeaderProps) {
         </AnimatePresence>
       </div>
 
-      {/* Right: Live Animated XP + Dark Mode Toggle + Tour + AI Mentor button */}
-      <div className="flex items-center gap-2 shrink-0">
+      {/* Right: Live Animated XP + Quick Search + Dark Mode Toggle + Tour + AI Mentor button */}
+      <div className="flex items-center gap-1.5 shrink-0 sm:gap-2">
         <motion.div
           key={progress.xp}
           initial={{ scale: 1.08 }}
@@ -113,6 +131,21 @@ export function Header({ sidebarOpen, onToggleSidebar }: HeaderProps) {
           <span aria-hidden="true">·</span>
           <span>Lvl {xpInfo.level}</span>
         </motion.div>
+
+        {/* Quick Jump Command Palette (Cmd+K / Ctrl+K) */}
+        <button
+          type="button"
+          onClick={() => setCommandPaletteOpen(true)}
+          aria-label="Open Quick Jump search (Command K)"
+          title="Quick Jump Search (⌘K / Ctrl+K)"
+          className="inline-flex h-8 items-center justify-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2 text-xs font-medium text-slate-600 shadow-2xs hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-slate-900 dark:border-[#284044] dark:bg-[#132225] dark:text-slate-300 dark:hover:border-teal-500/50 dark:hover:bg-[#192D31] whitespace-nowrap shrink-0 cursor-pointer sm:px-2.5"
+        >
+          <Search className="h-3.5 w-3.5 text-slate-400" />
+          <span className="hidden lg:inline">Search</span>
+          <kbd className="hidden sm:inline-block rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 dark:bg-[#1B3034] dark:text-slate-400">
+            ⌘K
+          </kbd>
+        </button>
 
         {/* Animated Sun / Moon Dark Mode Switch */}
         <button
@@ -154,19 +187,21 @@ export function Header({ sidebarOpen, onToggleSidebar }: HeaderProps) {
           type="button"
           onClick={() => setTourOpen(true)}
           aria-label="Open guided onboarding tour"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-slate-900 dark:border-[#284044] dark:bg-[#132225] dark:text-slate-200 dark:hover:border-teal-500/50 dark:hover:bg-[#192D31] whitespace-nowrap shrink-0"
+          className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-slate-900 dark:border-[#284044] dark:bg-[#132225] dark:text-slate-200 dark:hover:border-teal-500/50 dark:hover:bg-[#192D31] whitespace-nowrap shrink-0"
         >
           <HelpCircle className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-          <span className="hidden sm:inline">Tour</span>
+          <span>Tour</span>
         </button>
 
         <button
           type="button"
           onClick={() => setAiModalOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-indigo-500 to-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_4px_12px_-4px_rgba(15,118,110,0.55)] hover:from-indigo-600 hover:to-indigo-700 hover:shadow-[0_6px_16px_-4px_rgba(15,118,110,0.65)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 whitespace-nowrap shrink-0"
+          aria-label="Open AI Mentor"
+          className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-gradient-to-b from-indigo-500 to-indigo-600 px-2.5 text-xs font-semibold text-white shadow-[0_4px_12px_-4px_rgba(15,118,110,0.55)] hover:from-indigo-600 hover:to-indigo-700 hover:shadow-[0_6px_16px_-4px_rgba(15,118,110,0.65)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 whitespace-nowrap shrink-0 sm:px-3.5"
         >
           <Bot className="h-3.5 w-3.5" />
-          <span>AI Mentor</span>
+          <span className="hidden min-[440px]:inline">AI Mentor</span>
+          <span className="min-[440px]:hidden">Mentor</span>
         </button>
       </div>
     </header>

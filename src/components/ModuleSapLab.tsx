@@ -5,6 +5,8 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  FileCheck2,
+  GraduationCap,
   Lightbulb,
   Play,
   RotateCcw,
@@ -35,16 +37,69 @@ export function ModuleSapLab() {
     recordSapStepCompleted,
     recordSapTicketResolved,
     recordSapFlashScore,
+    pendingSapTab,
+    setPendingSapTab,
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<SapTab>('mm');
   const [guidedMode, setGuidedMode] = useState(true);
+  const [examMode, setExamMode] = useState(false);
+  const [tcodeInput, setTcodeInput] = useState('');
+  const [tcodeFeedback, setTcodeFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [stepIdxByTrack, setStepIdxByTrack] = useState<Record<string, number>>({
     mm: 0,
     sd: 0,
     ewm: 0,
     tm: 0,
   });
+
+  useEffect(() => {
+    if (pendingSapTab) {
+      if (pendingSapTab === 'tickets' || pendingSapTab === 'flashcards') {
+        setActiveTab('drills');
+      } else {
+        setActiveTab('mm');
+      }
+      setPendingSapTab(null);
+    }
+  }, [pendingSapTab, setPendingSapTab]);
+
+  const handleTcodeCommand = (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = tcodeInput.trim().toUpperCase().replace(/^\/N/, '');
+    if (!raw) return;
+
+    if (raw === 'MD04' || raw === 'MMBE' || raw === 'VL06O' || raw === 'V_V2') {
+      setActiveTab('drills');
+      setTcodeFeedback({
+        ok: true,
+        text: `Opened T-Code ${raw} inside T-Code Drills & Support Tickets.`,
+      });
+      setTcodeInput('');
+      return;
+    }
+
+    for (const track of SAP_TRACKS) {
+      const idx = track.steps.findIndex(
+        (s) => s.tcode.toUpperCase() === raw || s.tcode.toUpperCase().replace(/\s+/g, '') === raw
+      );
+      if (idx !== -1) {
+        setActiveTab(track.id);
+        setStepIdxByTrack((prev) => ({ ...prev, [track.id]: idx }));
+        setTcodeFeedback({
+          ok: true,
+          text: `Executed OK-Code /n${track.steps[idx].tcode} → ${track.steps[idx].title}.`,
+        });
+        setTcodeInput('');
+        return;
+      }
+    }
+
+    setTcodeFeedback({
+      ok: false,
+      text: `Unknown T-Code "${raw}". Try ME51N, ME21N, MIGO, MIRO, VA01, VL01N, VL02N, VF01, /SCWM/PRDI, /SCWM/WAVE, or PI01.`,
+    });
+  };
   const [formValues, setFormValues] = useState<Record<string, Record<string, string>>>({});
   const [stepStatus, setStepStatus] = useState<
     Record<string, { passed: boolean; message: string; docNo?: string }>
@@ -175,19 +230,87 @@ export function ModuleSapLab() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setGuidedMode((g) => !g)}
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-            guidedMode
-              ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-teal-500/50 dark:bg-teal-950/50 dark:text-teal-200'
-              : 'border-slate-200 bg-white text-slate-600 dark:border-[#2A4448] dark:bg-[#17282B] dark:text-slate-300'
-          }`}
-        >
-          <Lightbulb className="h-3.5 w-3.5" />
-          Guided Mode / Hints: {guidedMode ? 'ON' : 'OFF'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setExamMode((em) => {
+                const next = !em;
+                if (next) setGuidedMode(false);
+                return next;
+              });
+            }}
+            aria-pressed={examMode}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              examMode
+                ? 'border-rose-400 bg-rose-50 text-rose-800 dark:border-rose-500/60 dark:bg-rose-950/50 dark:text-rose-200'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-[#2A4448] dark:bg-[#17282B] dark:text-slate-300'
+            }`}
+          >
+            <GraduationCap className="h-3.5 w-3.5" />
+            Exam Mode (No Hints): {examMode ? 'ON' : 'OFF'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setGuidedMode((g) => {
+                const next = !g;
+                if (next) setExamMode(false);
+                return next;
+              });
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              guidedMode && !examMode
+                ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-teal-500/50 dark:bg-teal-950/50 dark:text-teal-200'
+                : 'border-slate-200 bg-white text-slate-600 dark:border-[#2A4448] dark:bg-[#17282B] dark:text-slate-300'
+            }`}
+          >
+            <Lightbulb className="h-3.5 w-3.5" />
+            Guided Hints: {guidedMode && !examMode ? 'ON' : 'OFF'}
+          </button>
+        </div>
       </div>
+
+      {/* Authentic SAP GUI OK-Code Command Bar */}
+      <form
+        onSubmit={handleTcodeCommand}
+        className="surface-card rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3"
+      >
+        <div className="flex items-center gap-2 shrink-0">
+          <Terminal className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+          <span className="font-mono text-xs font-bold text-slate-700 dark:text-slate-200">
+            SAP OK-Code
+          </span>
+        </div>
+        <div className="flex-1 flex items-center gap-2">
+          <input
+            type="text"
+            value={tcodeInput}
+            onChange={(e) => setTcodeInput(e.target.value)}
+            placeholder="Type T-Code directly (e.g. ME21N, MIGO, MIRO, VA01, VL02N, VF01, PI01) & press Enter..."
+            aria-label="SAP OK-Code command bar"
+            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs uppercase text-slate-900 placeholder:normal-case focus:border-teal-500 focus:outline-none dark:border-[#2C464B] dark:bg-[#0D1A1C] dark:text-teal-200"
+          />
+          <button
+            type="submit"
+            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-600 transition-colors whitespace-nowrap cursor-pointer dark:bg-teal-600 dark:hover:bg-teal-500"
+          >
+            Execute T-Code
+          </button>
+        </div>
+        {tcodeFeedback && (
+          <span
+            className={`text-xs font-medium ${
+              tcodeFeedback.ok
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : 'text-rose-600 dark:text-rose-400'
+            }`}
+          >
+            {tcodeFeedback.text}
+          </span>
+        )}
+      </form>
 
       {/* 5-Track Gliding Selector */}
       <AnimatedTabs
@@ -266,7 +389,7 @@ export function ModuleSapLab() {
                   </p>
                 </div>
 
-                <AnimatedReveal show={guidedMode}>
+                <AnimatedReveal show={guidedMode && !examMode}>
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-xs text-indigo-950 dark:border-teal-800/60 dark:bg-teal-950/40 dark:text-teal-100">
                     <span>
                       <span className="font-semibold">Guided Hint: </span>
@@ -321,9 +444,11 @@ export function ModuleSapLab() {
                             className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-[#2C464B] dark:bg-[#0D1A1C] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-400"
                           />
                         )}
-                        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                          {field.helperText}
-                        </p>
+                        {!examMode && (
+                          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            {field.helperText}
+                          </p>
+                        )}
                       </div>
                     );
                   })}
@@ -384,25 +509,72 @@ export function ModuleSapLab() {
               </form>
             </div>
 
-            {/* Right: Stock Types / Status Reference Panel */}
-            <div className="surface-card lg:col-span-4 rounded-2xl p-5 space-y-4">
-              <h4 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                {currentTrack.name} Core Concepts & Statuses
-              </h4>
-              <div className="space-y-3">
-                {currentTrack.stockOrStatusConcepts.map((c) => (
-                  <div
-                    key={c.label}
-                    className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-[#243B3F] dark:bg-[#152528]"
-                  >
-                    <p className="font-mono text-xs font-bold text-slate-900 dark:text-white">
-                      {c.label}
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                      {c.detail}
-                    </p>
-                  </div>
-                ))}
+            {/* Right: Live Document Flow Chain + Stock Types Reference Panel */}
+            <div className="lg:col-span-4 space-y-4">
+              {/* Live Document Flow Ledger (VA03 / ME23N) */}
+              <div className="surface-card rounded-2xl p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="font-display text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                    <FileCheck2 className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                    Live Document Flow
+                  </h4>
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                    {currentTrack.id === 'sd' ? 'VA03' : currentTrack.id === 'mm' ? 'ME23N' : 'MON'}
+                  </span>
+                </div>
+                <ol className="space-y-2">
+                  {currentTrack.steps.map((st, idx) => {
+                    const posted = Boolean(progress.sapStepsCompleted[st.id]);
+                    const isCurrent = idx === activeStepIdx;
+                    return (
+                      <li
+                        key={st.id}
+                        className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                          posted
+                            ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-800/70 dark:bg-emerald-950/35'
+                            : isCurrent
+                              ? 'border-teal-400 bg-teal-50/50 dark:border-teal-500/50 dark:bg-teal-950/30'
+                              : 'border-slate-200 bg-slate-50/60 dark:border-[#243B3F] dark:bg-[#152528]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-mono font-bold text-slate-900 dark:text-white truncate">
+                            {idx + 1}. {st.tcode}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {posted ? st.docOutputPrefix : 'Pending execution'}
+                          </p>
+                        </div>
+                        {posted ? (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <span className="font-mono text-[10px] text-slate-400">OPEN</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+
+              <div className="surface-card rounded-2xl p-5 space-y-4">
+                <h4 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                  {currentTrack.name} Core Concepts & Statuses
+                </h4>
+                <div className="space-y-3">
+                  {currentTrack.stockOrStatusConcepts.map((c) => (
+                    <div
+                      key={c.label}
+                      className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-[#243B3F] dark:bg-[#152528]"
+                    >
+                      <p className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+                        {c.label}
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                        {c.detail}
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

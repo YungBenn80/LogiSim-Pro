@@ -43,6 +43,17 @@ interface AppContextValue {
   setAiModalOpen: (open: boolean) => void;
   aiPresetPrompt: string;
   openAiMentorWithPrompt: (prompt: string) => void;
+  exportModalOpen: boolean;
+  setExportModalOpen: (open: boolean) => void;
+  commandPaletteOpen: boolean;
+  setCommandPaletteOpen: (open: boolean) => void;
+  pendingScenarioId: string | null;
+  setPendingScenarioId: (id: string | null) => void;
+  pendingLabTab: 'inventory' | 'freight' | 'trade' | 'warehouse' | 'procurement' | 'excel_sql' | null;
+  setPendingLabTab: (tab: 'inventory' | 'freight' | 'trade' | 'warehouse' | 'procurement' | 'excel_sql' | null) => void;
+  pendingSapTab: 'workflows' | 'flashcards' | 'tickets' | null;
+  setPendingSapTab: (tab: 'workflows' | 'flashcards' | 'tickets' | null) => void;
+  awardBonusXp: (amount: number) => void;
   tourOpen: boolean;
   setTourOpen: (open: boolean) => void;
   completeOnboarding: () => void;
@@ -120,6 +131,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeGlossaryEntry, setActiveGlossaryEntry] = useState<GlossaryEntry | null>(null);
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [aiPresetPrompt, setAiPresetPrompt] = useState('');
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [pendingScenarioId, setPendingScenarioId] = useState<string | null>(null);
+  const [pendingLabTab, setPendingLabTab] = useState<
+    'inventory' | 'freight' | 'trade' | 'warehouse' | 'procurement' | 'excel_sql' | null
+  >(null);
+  const [pendingSapTab, setPendingSapTab] = useState<'workflows' | 'flashcards' | 'tickets' | null>(null);
 
   const [tourOpen, setTourOpen] = useState<boolean>(() => {
     try {
@@ -375,6 +393,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
+  const awardBonusXp = (amount: number) => {
+    if (amount <= 0) return;
+    setProgress((prev) => ({ ...prev, xp: prev.xp + amount }));
+  };
+
   const exportProgressJson = () => JSON.stringify(progress, null, 2);
 
   return (
@@ -397,6 +420,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAiModalOpen,
         aiPresetPrompt,
         openAiMentorWithPrompt,
+        exportModalOpen,
+        setExportModalOpen,
+        commandPaletteOpen,
+        setCommandPaletteOpen,
+        pendingScenarioId,
+        setPendingScenarioId,
+        pendingLabTab,
+        setPendingLabTab,
+        pendingSapTab,
+        setPendingSapTab,
+        awardBonusXp,
         tourOpen,
         setTourOpen,
         completeOnboarding,

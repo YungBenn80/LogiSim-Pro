@@ -17,11 +17,12 @@ import type { ModuleId } from '../types';
 import { useApp } from '../context/AppContext';
 import { ALL_SCENARIOS } from '../data/scenarios';
 import { LogiSimLogo } from './LogiSimLogo';
-import { EASE_OUT_EXPO } from './MotionPrimitives';
+import { EASE_OUT_EXPO, SPRING_TAB } from './MotionPrimitives';
 
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
+  isDesktop: boolean;
 }
 
 const NAV_ITEMS: {
@@ -40,7 +41,7 @@ const NAV_ITEMS: {
   { id: 'readiness', label: 'F. Career Readiness', sublabel: '8 Skills & 30-Day Plan', icon: Award },
 ];
 
-export function Sidebar({ isOpen, onClose }: SidebarProps) {
+export function Sidebar({ isOpen, onClose, isDesktop }: SidebarProps) {
   const { activeModule, setActiveModule, openGlossaryDirectory, readiness, progress, xpInfo } =
     useApp();
 
@@ -48,16 +49,21 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   const handleSelect = (id: ModuleId) => {
     setActiveModule(id);
-    onClose();
+    // Keep the docked sidebar open on desktop when switching categories;
+    // only auto-dismiss the slide-over drawer on mobile viewports.
+    if (!isDesktop) {
+      onClose();
+    }
   };
 
-  const renderNavContent = () => (
-    <div className="flex h-full flex-col bg-gradient-to-b from-[#142325] via-[#101C1E] to-[#0D1618] text-slate-200 border-r border-white/[0.08] shadow-2xl">
+  const renderNavContent = (useGlidingIndicator: boolean) => (
+    <div className="flex h-full w-72 flex-col bg-gradient-to-b from-[#142325] via-[#101C1E] to-[#0D1618] text-slate-200 border-r border-white/[0.08] shadow-2xl">
       {/* Brand Lockup */}
       <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
         <button
           type="button"
           onClick={() => handleSelect('dashboard')}
+          tabIndex={isOpen ? 0 : -1}
           className="group flex items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 rounded-lg"
         >
           <LogiSimLogo
@@ -77,15 +83,16 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         <button
           type="button"
           onClick={onClose}
+          tabIndex={isOpen ? 0 : -1}
           aria-label="Hide navigation sidebar"
-          title="Hide Sidebar"
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+          title="Minimize Sidebar (Ctrl+B)"
+          className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
         >
           <PanelLeftClose className="h-4 w-4" />
         </button>
       </div>
 
-      {/* Navigation List with Gliding Spring Indicator */}
+      {/* Navigation List */}
       <nav aria-label="Primary modules" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -95,17 +102,26 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               key={item.id}
               type="button"
               onClick={() => handleSelect(item.id)}
+              tabIndex={isOpen ? 0 : -1}
               aria-current={isActive ? 'page' : undefined}
-              className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+              className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
                 isActive ? 'text-white' : 'text-[#C2D1CF] hover:bg-white/[0.06] hover:text-white'
               }`}
             >
-              {isActive && (
-                <span
-                  className="absolute inset-0 rounded-xl bg-gradient-to-r from-[#0F766E] to-[#115E59] shadow-[0_8px_20px_-8px_rgba(15,118,110,0.75)] ring-1 ring-white/15"
-                  aria-hidden="true"
-                />
-              )}
+              {isActive &&
+                (useGlidingIndicator ? (
+                  <motion.span
+                    layoutId="desktop-sidebar-active-pill"
+                    transition={SPRING_TAB}
+                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-[#0F766E] to-[#115E59] shadow-[0_8px_20px_-8px_rgba(15,118,110,0.75)] ring-1 ring-white/15"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <span
+                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-[#0F766E] to-[#115E59] shadow-[0_8px_20px_-8px_rgba(15,118,110,0.75)] ring-1 ring-white/15"
+                    aria-hidden="true"
+                  />
+                ))}
               <Icon
                 className={`relative z-10 h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-105 ${
                   isActive ? 'text-white' : 'text-[#7F9A97] group-hover:text-white'
@@ -165,11 +181,12 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
         <button
           type="button"
+          tabIndex={isOpen ? 0 : -1}
           onClick={() => {
             openGlossaryDirectory();
-            onClose();
+            if (!isDesktop) onClose();
           }}
-          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-[#D2E0DE] hover:border-white/20 hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
+          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-[#D2E0DE] transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
         >
           <BookOpen className="h-3.5 w-3.5 text-[#5EEAD4]" />
           Open 85-Term Glossary
@@ -178,6 +195,29 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     </div>
   );
 
+  // Desktop: Persistent push/dock sidebar that smoothly expands & collapses while main content stretches to fit
+  if (isDesktop) {
+    return (
+      <aside
+        id="primary-navigation-sidebar"
+        aria-label="Primary navigation sidebar"
+        aria-hidden={!isOpen}
+        className={`sticky top-0 h-screen shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isOpen ? 'w-72' : 'w-0 pointer-events-none'
+        }`}
+      >
+        <div
+          className={`h-full w-72 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+            isOpen ? 'translate-x-0 opacity-100' : '-translate-x-6 opacity-0'
+          }`}
+        >
+          {renderNavContent(true)}
+        </div>
+      </aside>
+    );
+  }
+
+  // Mobile / Tablet (< 1024px): Smooth slide-over drawer with backdrop
   return (
     <AnimatePresence>
       {isOpen && (
@@ -187,7 +227,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
           className="fixed inset-0 z-50 flex"
           role="dialog"
           aria-modal="true"
@@ -202,10 +242,10 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             initial={{ x: '-100%' }}
             animate={{ x: 0 }}
             exit={{ x: '-100%' }}
-            transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+            transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
             className="relative z-10 h-full w-72 max-w-[85vw]"
           >
-            {renderNavContent()}
+            {renderNavContent(false)}
           </motion.aside>
         </motion.div>
       )}

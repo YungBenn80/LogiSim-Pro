@@ -3,8 +3,11 @@ import { motion } from 'motion/react';
 import {
   ArrowRight,
   CheckCircle2,
+  Copy,
   Download,
+  RefreshCw,
   RotateCcw,
+  Share2,
   Upload,
 } from 'lucide-react';
 import { COMPETENCY_META, ROADMAP_30_DAYS } from '../data/roadmap';
@@ -20,6 +23,8 @@ import {
   TabPanelTransition,
 } from './MotionPrimitives';
 import { CompetencyRadarChart } from './CrisisVisuals';
+import { CareerReadinessWidget } from './CareerReadinessWidget';
+import { decodeSyncCode, encodeSyncCode } from '../utils/opsLabsEngine';
 import type { CompetencyKey, ModuleId } from '../types';
 
 const RESETTABLE_MODULES: { id: Exclude<ModuleId, 'dashboard'>; label: string }[] = [
@@ -38,6 +43,7 @@ export function ModuleReadiness() {
     readiness,
     xpInfo,
     setActiveModule,
+    setExportModalOpen,
     toggleRoadmapDay,
     resetModule,
     resetAllProgress,
@@ -48,7 +54,41 @@ export function ModuleReadiness() {
   const [selectedWeek, setSelectedWeek] = useState<'all' | '1' | '2' | '3' | '4'>('all');
   const [backupMessage, setBackupMessage] = useState('');
   const [confirmResetAll, setConfirmResetAll] = useState(false);
+  const [syncInput, setSyncInput] = useState('');
+  const [syncCopied, setSyncCopied] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleCopySyncCode = async () => {
+    const code = encodeSyncCode(progress);
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setSyncCopied(true);
+    setBackupMessage('Zero-cost Device Sync Code copied! Paste it on your Mac app or phone to transfer progress.');
+    window.setTimeout(() => setSyncCopied(false), 2500);
+  };
+
+  const handleApplySyncCode = () => {
+    const decoded = decodeSyncCode(syncInput);
+    if (!decoded) {
+      setBackupMessage('Invalid Sync Code. Codes must start with LSPRO1: generated from LogiSim Pro.');
+      return;
+    }
+    const ok = importProgressJson(JSON.stringify(decoded));
+    if (ok) {
+      setSyncInput('');
+      setBackupMessage('Device Sync Code restored! All XP, scenarios, SAP steps, and badges are now synced.');
+    }
+  };
 
   const visibleRoadmap =
     selectedWeek === 'all'
@@ -102,6 +142,15 @@ export function ModuleReadiness() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            data-testid="btn-open-export-from-module-readiness"
+            onClick={() => setExportModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-b from-indigo-500 to-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs hover:from-indigo-600 hover:to-indigo-700 whitespace-nowrap"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            Export Card / PDF
+          </button>
+          <button
+            type="button"
             onClick={handleDownloadBackup}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap dark:border-[#2A4448] dark:bg-[#17282B] dark:text-slate-200 dark:hover:bg-[#1F3438]"
           >
@@ -131,6 +180,9 @@ export function ModuleReadiness() {
           {backupMessage}
         </div>
       </AnimatedReveal>
+
+      {/* Radial Progress Career Readiness Dashboard Widget */}
+      <CareerReadinessWidget showReadinessLink={false} />
 
       {/* 8-Axis Competency Radar Chart + 8 Competencies Grid */}
       <div className="grid gap-6 lg:grid-cols-12">
@@ -367,6 +419,51 @@ export function ModuleReadiness() {
           })}
         </div>
         </TabPanelTransition>
+      </section>
+
+      {/* Zero-Cost Device Transfer Sync Code */}
+      <section className="surface-card rounded-2xl p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 dark:text-teal-300">
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>$0 Offline Multi-Device Transfer</span>
+            </div>
+            <h3 className="mt-0.5 font-display text-base font-bold text-slate-900 dark:text-white">
+              Sync Progress Between Mac App & Mobile Browser
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              No paid cloud database or account required. Copy your compact encrypted-style Sync Code on one device and paste it on another.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleCopySyncCode}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-600 transition-colors whitespace-nowrap cursor-pointer dark:bg-teal-600 dark:hover:bg-teal-500"
+          >
+            <Copy className="h-3.5 w-3.5" />
+            {syncCopied ? 'Sync Code Copied!' : 'Copy My Sync Code'}
+          </button>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="text"
+            value={syncInput}
+            onChange={(e) => setSyncInput(e.target.value)}
+            placeholder="Paste LSPRO1:... Sync Code from another device to restore progress"
+            aria-label="Device transfer sync code input"
+            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-500 focus:outline-none dark:border-[#2C464B] dark:bg-[#0D1A1C] dark:text-slate-100"
+          />
+          <button
+            type="button"
+            onClick={handleApplySyncCode}
+            disabled={!syncInput.trim()}
+            className="rounded-lg border border-teal-300 bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-45 whitespace-nowrap cursor-pointer dark:border-teal-700/60 dark:bg-teal-950/50 dark:text-teal-200"
+          >
+            Restore Sync Code
+          </button>
+        </div>
       </section>
 
       {/* Per-Module Reset Controls */}

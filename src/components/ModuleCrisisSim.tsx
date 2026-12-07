@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -29,6 +29,8 @@ import {
 } from './MotionPrimitives';
 import { getScenarioSceneKey, VisualSceneBanner } from './SupplyChainVisuals';
 import { CrisisSchematicVisual } from './CrisisVisuals';
+import { MorningShiftInbox } from './MorningShiftInbox';
+import { CrisisDebriefExtras } from './CrisisDebriefExtras';
 import type { CrisisScenario, DifficultyLevel, ScenarioOption } from '../types';
 
 interface StageDecisionLog {
@@ -37,7 +39,14 @@ interface StageDecisionLog {
 }
 
 export function ModuleCrisisSim() {
-  const { progress, recordScenarioCompletion, openAiMentorWithPrompt } = useApp();
+  const {
+    progress,
+    recordScenarioCompletion,
+    openAiMentorWithPrompt,
+    pendingScenarioId,
+    setPendingScenarioId,
+  } = useApp();
+  const [simMode, setSimMode] = useState<'scenarios' | 'shift'>('scenarios');
   const [difficultyFilter, setDifficultyFilter] = useState<'All' | DifficultyLevel>('All');
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
 
@@ -59,6 +68,7 @@ export function ModuleCrisisSim() {
   }, [difficultyFilter]);
 
   const startScenario = (scenarioId: string) => {
+    setSimMode('scenarios');
     setActiveScenarioId(scenarioId);
     setStageIdx(0);
     setGuidedHint(false);
@@ -66,6 +76,13 @@ export function ModuleCrisisSim() {
     setDecisionLogs([]);
     setFinished(false);
   };
+
+  useEffect(() => {
+    if (pendingScenarioId) {
+      startScenario(pendingScenarioId);
+      setPendingScenarioId(null);
+    }
+  }, [pendingScenarioId, setPendingScenarioId]);
 
   // Compute live KPI meters from baseline + all submitted decisions
   const liveKpis = useMemo(() => {
@@ -139,21 +156,37 @@ export function ModuleCrisisSim() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-              {completedCount} / {ALL_SCENARIOS.length} Completed
-            </span>
             <AnimatedTabs
-              layoutId="crisis-difficulty-tabs"
-              activeId={difficultyFilter}
-              onChange={setDifficultyFilter}
+              layoutId="crisis-sim-mode-tabs"
+              activeId={simMode}
+              onChange={setSimMode}
               tabs={[
-                { id: 'All', label: 'All' },
-                { id: 'Beginner', label: 'Beginner' },
-                { id: 'Intermediate', label: 'Intermediate' },
-                { id: 'Managerial', label: 'Managerial' },
+                { id: 'scenarios', label: '20 Crisis Scenarios' },
+                { id: 'shift', label: 'Morning Shift Inbox (10m)' },
               ]}
             />
           </div>
+        </div>
+
+        {simMode === 'shift' ? (
+          <MorningShiftInbox />
+        ) : (
+        <>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+            {completedCount} / {ALL_SCENARIOS.length} Scenarios Completed
+          </span>
+          <AnimatedTabs
+            layoutId="crisis-difficulty-tabs"
+            activeId={difficultyFilter}
+            onChange={setDifficultyFilter}
+            tabs={[
+              { id: 'All', label: 'All' },
+              { id: 'Beginner', label: 'Beginner' },
+              { id: 'Intermediate', label: 'Intermediate' },
+              { id: 'Managerial', label: 'Managerial' },
+            ]}
+          />
         </div>
 
         <TabPanelTransition panelKey={difficultyFilter}>
@@ -223,6 +256,8 @@ export function ModuleCrisisSim() {
           })}
         </StaggerGroup>
         </TabPanelTransition>
+        </>
+        )}
       </div>
     );
   }
@@ -508,6 +543,8 @@ export function ModuleCrisisSim() {
               </div>
             ))}
           </div>
+
+          <CrisisDebriefExtras scenario={activeScenario} history={decisionLogs} />
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-[#213538]">
             <div className="flex items-center gap-2">

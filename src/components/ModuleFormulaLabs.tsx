@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   BookmarkPlus,
@@ -19,7 +19,7 @@ import {
   CONTAINER_SPECS,
   simulateBullwhip,
 } from '../utils/supplyChainMath';
-import { FORMULA_QUIZZES, INCOTERMS_2020, TRADE_DOC_DRILLS } from '../data/labs';
+import { FORMULA_QUIZZES, INCOTERMS_2020 } from '../data/labs';
 import { useApp } from '../context/AppContext';
 import { GlossaryTerm } from './GlossaryTerm';
 import {
@@ -42,9 +42,11 @@ import {
   DemandForecastRechart,
   InventoryTurnoverRechart,
 } from './FormulaLabCharts';
+import { ExcelSqlOpsLab } from './ExcelSqlOpsLab';
+import { TradeDocRedliner } from './TradeDocRedliner';
 import type { FormulaQuiz } from '../types';
 
-type LabTab = 'inventory' | 'freight' | 'trade' | 'warehouse' | 'procurement';
+type LabTab = 'inventory' | 'freight' | 'trade' | 'warehouse' | 'procurement' | 'excel_sql';
 
 const SAMPLE_ABC_SKUS = [
   { sku: 'SKU-A1 (Servo Motor)', annualDemand: 2400, unitCost: 185, cv: 0.14 },
@@ -59,13 +61,21 @@ export function ModuleFormulaLabs() {
   const {
     progress,
     recordFormulaQuiz,
-    recordTradeDrill,
     addSavedCalculation,
     deleteSavedCalculation,
+    pendingLabTab,
+    setPendingLabTab,
   } = useApp();
 
-  const [activeLab, setActiveLab] = useState<LabTab>('inventory');
+  const [activeLab, setActiveLab] = useState<LabTab>(() => pendingLabTab ?? 'inventory');
   const [guidedMode, setGuidedMode] = useState(true);
+
+  useEffect(() => {
+    if (pendingLabTab) {
+      setActiveLab(pendingLabTab);
+      setPendingLabTab(null);
+    }
+  }, [pendingLabTab, setPendingLabTab]);
 
   // Inventory inputs
   const [invInput, setInvInput] = useState({
@@ -106,7 +116,6 @@ export function ModuleFormulaLabs() {
     brokerageAndLocalUsd: 1150,
     units: 1000,
   });
-  const [drillSelections, setDrillSelections] = useState<Record<string, string>>({});
 
   // Warehouse inputs
   const [whInput, setWhInput] = useState({
@@ -234,10 +243,11 @@ export function ModuleFormulaLabs() {
         className="w-full"
         tabs={[
           { id: 'inventory', label: '1. Inventory Control' },
-          { id: 'freight', label: '2. Transportation & Containers' },
-          { id: 'trade', label: '3. Global Trade & Incoterms® 2020' },
+          { id: 'freight', label: '2. Freight & Containers' },
+          { id: 'trade', label: '3. Global Trade & Redlining' },
           { id: 'warehouse', label: '4. Warehousing & OTIF' },
-          { id: 'procurement', label: '5. Procurement, TCO & Bullwhip' },
+          { id: 'procurement', label: '5. Procurement & Bullwhip' },
+          { id: 'excel_sql', label: '6. Excel & SQL Ops' },
         ]}
       />
 
@@ -762,111 +772,8 @@ export function ModuleFormulaLabs() {
             </div>
           </div>
 
-          {/* Commercial Invoice / Bill of Lading Error-Spotting Drills */}
-          <div className="surface-card rounded-2xl p-5 space-y-4">
-            <div>
-              <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                Bill of Lading & Commercial Invoice Error-Spotting Drills
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Click the ONE defective field on each shipping document that would trigger a Customs Hold.
-              </p>
-            </div>
-
-            <StaggerGroup className="grid gap-4 lg:grid-cols-3" stagger={0.05}>
-              {TRADE_DOC_DRILLS.map((drill) => {
-                const picked = drillSelections[drill.id];
-                const isCorrect = picked === drill.errorFieldKey;
-                const alreadyPassed = progress.completedTradeDrills[drill.id];
-                return (
-                  <StaggerItem
-                    key={drill.id}
-                    className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 dark:border-[#243B3F] dark:bg-[#152528]"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-indigo-700 dark:text-teal-300">
-                          {drill.docType}
-                        </span>
-                        {alreadyPassed && (
-                          <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Passed
-                          </span>
-                        )}
-                      </div>
-                      <h4 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                        {drill.title}
-                      </h4>
-                      <p className="rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-600 dark:border-[#243B3F] dark:bg-[#0E1A1C] dark:text-slate-300">
-                        <span className="font-semibold text-slate-800 dark:text-slate-100">
-                          Reference:{' '}
-                        </span>
-                        {drill.referenceNote}
-                      </p>
-
-                      <AnimatedReveal show={guidedMode && !picked}>
-                        <p className="text-[11px] text-indigo-700 dark:text-teal-300">
-                          <span className="font-semibold">Hint: </span>
-                          {drill.hint}
-                        </p>
-                      </AnimatedReveal>
-
-                      <div className="space-y-1.5 pt-1">
-                        {drill.fields.map((field) => {
-                          const selectedThis = picked === field.fieldKey;
-                          const correctThis = field.fieldKey === drill.errorFieldKey;
-                          let style =
-                            'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 dark:border-[#2A4448] dark:bg-[#122023] dark:text-slate-200 dark:hover:border-teal-400';
-                          if (selectedThis && correctThis) {
-                            style =
-                              'border-emerald-500 bg-emerald-50 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-100';
-                          } else if (selectedThis && !correctThis) {
-                            style =
-                              'border-rose-400 bg-rose-50 text-rose-950 dark:border-rose-500 dark:bg-rose-950/50 dark:text-rose-100';
-                          }
-                          return (
-                            <button
-                              key={field.fieldKey}
-                              type="button"
-                              onClick={() => {
-                                setDrillSelections((prev) => ({
-                                  ...prev,
-                                  [drill.id]: field.fieldKey,
-                                }));
-                                recordTradeDrill(drill.id, field.fieldKey === drill.errorFieldKey);
-                              }}
-                              className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors ${style}`}
-                            >
-                              <span className="text-slate-500 dark:text-slate-400">{field.label}</span>
-                              <span className="font-mono font-semibold text-right">
-                                {field.value}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <AnimatedReveal show={Boolean(picked)}>
-                      <div
-                        className={`rounded-lg border p-3 text-xs leading-relaxed ${
-                          isCorrect
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-800/70 dark:bg-emerald-950/45 dark:text-emerald-100'
-                            : 'border-rose-200 bg-rose-50 text-rose-950 dark:border-rose-800/70 dark:bg-rose-950/45 dark:text-rose-100'
-                        }`}
-                      >
-                        <p className="font-semibold">
-                          {isCorrect ? 'Correct Catch! (+35 XP)' : 'Not that field — inspect the mismatch again.'}
-                        </p>
-                        {isCorrect && <p className="mt-1">{drill.explanation}</p>}
-                      </div>
-                    </AnimatedReveal>
-                  </StaggerItem>
-                );
-              })}
-            </StaggerGroup>
-          </div>
+          {/* Visual Facsimile Document Redlining Drills */}
+          <TradeDocRedliner />
         </div>
       )}
 
@@ -1149,9 +1056,13 @@ export function ModuleFormulaLabs() {
           </div>
         </div>
       )}
+
+      {/* LAB 6: EXCEL & SQL OPERATIONS SANDBOX */}
+      {activeLab === 'excel_sql' && <ExcelSqlOpsLab />}
       </TabPanelTransition>
 
       {/* PRACTICE QUIZZES FOR ACTIVE LAB */}
+      {labQuizzes.length > 0 && (
       <section className="surface-card rounded-2xl p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-[#213538]">
           <div>
@@ -1263,6 +1174,7 @@ export function ModuleFormulaLabs() {
           })}
         </StaggerGroup>
       </section>
+      )}
 
       {/* Saved Calculations Log */}
       {progress.savedCalculations.length > 0 && (

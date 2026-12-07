@@ -1,0 +1,37 @@
+name: Release macOS DMG & Auto-Updater
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-mac:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Install macOS desktop packager tools
+        run: npm run setup:desktop
+
+      - name: Generate macOS .icns app icon
+        run: node scripts/generate-mac-icon.mjs
+
+      - name: Build offline bundle & publish macOS DMG + ZIP + latest-mac.yml
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run dist:mac:publish
