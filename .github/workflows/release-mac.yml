@@ -17,6 +17,8 @@ permissions:
 jobs:
   build-mac:
     runs-on: macos-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,6 +32,8 @@ jobs:
 
       - name: Determine release version (supports 1-click Run workflow without Terminal)
         id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             NEXT_VER="${GITHUB_REF_NAME#v}"
@@ -65,11 +69,31 @@ jobs:
       - name: Generate native macOS .icns app icon
         run: node scripts/generate-mac-icon.mjs
 
-      - name: Build offline bundle & publish macOS DMG + ZIP + latest-mac.yml
+      - name: Build offline bundle & macOS DMG + ZIP installers
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: |
+          npm run build:desktop
+          npx electron-builder --mac --config electron-builder.yml --publish never
+          ls -lh release/
+
+      - name: Publish GitHub Release for 1-click Mac auto-updates
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          OWNER="${GITHUB_REPOSITORY%%/*}"
-          REPO="${GITHUB_REPOSITORY##*/}"
-          npm run build:desktop
-          npx electron-builder --mac --config electron-builder.yml -c.publish.provider=github -c.publish.owner="$OWNER" -c.publish.repo="$REPO" -c.publish.releaseType=release --publish always
+          shopt -s nullglob
+          ASSETS=(release/*.dmg release/*.zip)
+          if [ ${#ASSETS[@]} -eq 0 ]; then
+            echo "No .dmg or .zip artifacts found in release/"
+            exit 1
+          fi
+          TAG="v${{ steps.version.outputs.next_version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Updating existing release ${TAG}..."
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            echo "Creating published GitHub Release ${TAG}..."
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "LogiSim Pro ${TAG}" \
+              --generate-notes
+          fi
