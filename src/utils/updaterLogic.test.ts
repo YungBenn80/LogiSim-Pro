@@ -7,6 +7,9 @@ const {
   compareSemver,
   parseGithubRepoUrl,
   pickMacInstallerAsset,
+  pickMacZipAsset,
+  resolveMacAppBundlePath,
+  isReadOnlyVolumePath,
   isSafeGithubHttpsUrl,
 } = require('../../electron/updater-helpers.cjs');
 
@@ -19,7 +22,7 @@ describe('Desktop Updater & Release Helpers', () => {
     assert.equal(compareSemver('1.0.0', '1.0.1'), -1);
   });
 
-  it('parses both HTTPS and SSH GitHub repository remotes cleanly', () => {
+  it('parses HTTPS, SSH, and owner/repo GitHub inputs cleanly', () => {
     assert.deepEqual(parseGithubRepoUrl('https://github.com/acme/logisim-pro.git'), {
       owner: 'acme',
       repo: 'logisim-pro',
@@ -32,25 +35,55 @@ describe('Desktop Updater & Release Helpers', () => {
       owner: 'acme',
       repo: 'logisim-pro',
     });
+    assert.deepEqual(parseGithubRepoUrl('acme/logisim-pro'), {
+      owner: 'acme',
+      repo: 'logisim-pro',
+    });
     assert.equal(parseGithubRepoUrl('https://example.com/not-github'), null);
   });
 
-  it('selects the architecture-matched macOS .dmg installer asset', () => {
+  it('selects architecture-matched macOS .dmg and .zip update assets', () => {
     const assets = [
-      { name: 'LogiSim-Pro-1.1.0-x64.dmg', browser_download_url: 'https://github.com/acme/logisim-pro/releases/download/v1.1.0/LogiSim-Pro-1.1.0-x64.dmg' },
-      { name: 'LogiSim-Pro-1.1.0-arm64.dmg', browser_download_url: 'https://github.com/acme/logisim-pro/releases/download/v1.1.0/LogiSim-Pro-1.1.0-arm64.dmg' },
-      { name: 'LogiSim-Pro-1.1.0-arm64.zip', browser_download_url: 'https://github.com/acme/logisim-pro/releases/download/v1.1.0/LogiSim-Pro-1.1.0-arm64.zip' },
+      {
+        name: 'LogiSim-Pro-1.1.0.dmg',
+        browser_download_url: 'https://github.com/acme/logisim-pro/releases/download/v1.1.0/LogiSim-Pro-1.1.0.dmg',
+      },
+      {
+        name: 'LogiSim-Pro-1.1.0-arm64.dmg',
+        browser_download_url: 'https://github.com/acme/logisim-pro/releases/download/v1.1.0/LogiSim-Pro-1.1.0-arm64.dmg',
+      },
+      {
+        name: 'LogiSim-Pro-1.1.0-mac.zip',
+        browser_download_url: 'https://github.com/acme/logisim-pro/releases/download/v1.1.0/LogiSim-Pro-1.1.0-mac.zip',
+      },
+      {
+        name: 'LogiSim-Pro-1.1.0-arm64-mac.zip',
+        browser_download_url: 'https://github.com/acme/logisim-pro/releases/download/v1.1.0/LogiSim-Pro-1.1.0-arm64-mac.zip',
+      },
     ];
     assert.equal(pickMacInstallerAsset(assets, 'arm64')?.name, 'LogiSim-Pro-1.1.0-arm64.dmg');
-    assert.equal(pickMacInstallerAsset(assets, 'x64')?.name, 'LogiSim-Pro-1.1.0-x64.dmg');
-    assert.equal(pickMacInstallerAsset([], 'arm64'), null);
+    assert.equal(pickMacInstallerAsset(assets, 'x64')?.name, 'LogiSim-Pro-1.1.0.dmg');
+    assert.equal(pickMacZipAsset(assets, 'arm64')?.name, 'LogiSim-Pro-1.1.0-arm64-mac.zip');
+    assert.equal(pickMacZipAsset(assets, 'x64')?.name, 'LogiSim-Pro-1.1.0-mac.zip');
+    assert.equal(pickMacZipAsset([], 'arm64'), null);
   });
 
-  it('allows only verified GitHub HTTPS URLs for external download links', () => {
+  it('resolves macOS .app bundle paths and detects read-only mounted DMG volumes', () => {
+    assert.equal(
+      resolveMacAppBundlePath('/Applications/LogiSim Pro.app/Contents/MacOS/LogiSim Pro'),
+      '/Applications/LogiSim Pro.app'
+    );
+    assert.equal(resolveMacAppBundlePath('/usr/local/bin/node'), null);
+    assert.equal(isReadOnlyVolumePath('/Volumes/LogiSim Pro 1.0.0/LogiSim Pro.app'), true);
+    assert.equal(isReadOnlyVolumePath('/Applications/LogiSim Pro.app'), false);
+  });
+
+  it('allows only verified GitHub HTTPS URLs for external downloads and redirects', () => {
     assert.equal(isSafeGithubHttpsUrl('https://github.com/acme/logisim-pro/releases/latest'), true);
-    assert.equal(isSafeGithubHttpsUrl('https://objects.githubusercontent.com/file.dmg'), true);
+    assert.equal(isSafeGithubHttpsUrl('https://objects.githubusercontent.com/file.zip'), true);
+    assert.equal(isSafeGithubHttpsUrl('https://release-assets.githubusercontent.com/file.zip'), true);
     assert.equal(isSafeGithubHttpsUrl('http://github.com/acme/logisim-pro'), false);
     assert.equal(isSafeGithubHttpsUrl('javascript:alert(1)'), false);
-    assert.equal(isSafeGithubHttpsUrl('https://evil.example.com/payload.dmg'), false);
+    assert.equal(isSafeGithubHttpsUrl('https://evil.example.com/payload.zip'), false);
   });
 });

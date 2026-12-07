@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.1). Leave blank to auto-bump next patch version.'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -15,12 +20,37 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+
+      - name: Determine release version (supports 1-click Run workflow without Terminal)
+        id: version
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            NEXT_VER="${GITHUB_REF_NAME#v}"
+          elif [[ -n "${{ github.event.inputs.version }}" ]]; then
+            NEXT_VER="${{ github.event.inputs.version }}"
+            NEXT_VER="${NEXT_VER#v}"
+          else
+            # Auto-increment patch version from latest GitHub tag or package.json
+            LATEST_TAG=$(git tag --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+            if [[ -n "$LATEST_TAG" ]]; then
+              BASE_VER="${LATEST_TAG#v}"
+            else
+              BASE_VER=$(node -p "require('./package.json').version")
+            fi
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$BASE_VER"
+            NEXT_VER="${MAJOR}.${MINOR}.$((PATCH + 1))"
+          fi
+          echo "Resolved release version: v${NEXT_VER}"
+          npm version "$NEXT_VER" --no-git-tag-version --allow-same-version
+          echo "next_version=${NEXT_VER}" >> "$GITHUB_OUTPUT"
 
       - name: Sync GitHub Releases auto-updater target
         run: |

@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('logisimDesktop', {
   isDesktop: true,
   platform: process.platform,
   getVersion: () => ipcRenderer.invoke('logisim-get-version'),
+  getUpdateConfig: () => ipcRenderer.invoke('logisim-get-update-config'),
+  setUpdateRepo: (repoInput) => ipcRenderer.invoke('logisim-set-update-repo', repoInput),
   checkForUpdates: () => ipcRenderer.invoke('logisim-check-updates'),
   installUpdate: () => ipcRenderer.invoke('logisim-install-update'),
   openExternal: (url) => ipcRenderer.invoke('logisim-open-external', url),

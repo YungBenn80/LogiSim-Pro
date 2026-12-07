@@ -1,10 +1,16 @@
 const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
+const { execFile, spawn } = require('child_process');
 const fs = require('fs');
 const https = require('https');
+const os = require('os');
 const path = require('path');
 const {
   compareSemver,
+  parseGithubRepoUrl,
   pickMacInstallerAsset,
+  pickMacZipAsset,
+  resolveMacAppBundlePath,
+  isReadOnlyVolumePath,
   isSafeGithubHttpsUrl,
 } = require('./updater-helpers.cjs');
 
@@ -12,12 +18,35 @@ let autoUpdater = null;
 try {
   ({ autoUpdater } = require('electron-updater'));
 } catch {
-  // electron-updater loads inside packaged builds and local Electron dev
+  // Optional when running via native GitHub Releases self-updater
 }
 
 let mainWindow = null;
+let pendingSelfUpdate = null;
+let updateCheckInProgress = false;
+
+function getUserUpdaterSettingsPath() {
+  return path.join(app.getPath('userData'), 'updater-settings.json');
+}
 
 function readUpdateConfig() {
+  // 1. Prefer persistent user settings stored in macOS Application Support (survives app updates)
+  try {
+    const userPath = getUserUpdaterSettingsPath();
+    if (fs.existsSync(userPath)) {
+      const parsed = JSON.parse(fs.readFileSync(userPath, 'utf8'));
+      if (parsed.githubOwner && parsed.githubRepo) {
+        return {
+          githubOwner: String(parsed.githubOwner).trim(),
+          githubRepo: String(parsed.githubRepo).trim(),
+        };
+      }
+    }
+  } catch {
+    // Fall through to bundled config
+  }
+
+  // 2. Fall back to bundled electron/update-config.json (populated automatically by GitHub Actions)
   try {
     const raw = fs.readFileSync(path.join(__dirname, 'update-config.json'), 'utf8');
     const parsed = JSON.parse(raw);
@@ -28,6 +57,16 @@ function readUpdateConfig() {
   } catch {
     return { githubOwner: '', githubRepo: '' };
   }
+}
+
+function saveUserUpdateConfig(owner, repo) {
+  const userPath = getUserUpdaterSettingsPath();
+  fs.mkdirSync(path.dirname(userPath), { recursive: true });
+  fs.writeFileSync(
+    userPath,
+    `${JSON.stringify({ githubOwner: owner, githubRepo: repo }, null, 2)}\n`,
+    'utf8'
+  );
 }
 
 function sendUpdateStatus(payload) {
@@ -60,71 +99,285 @@ function fetchLatestGithubRelease(owner, repo) {
             } catch (err) {
               reject(err);
             }
+          } else if (res.statusCode === 404) {
+            reject(
+              new Error(
+                `No GitHub Releases published yet for ${owner}/${repo}. Run the GitHub Actions release workflow once to publish v1.0.1.`
+              )
+            );
           } else {
-            reject(new Error(`GitHub Releases returned HTTP ${res.statusCode || 'error'}`));
+            reject(new Error(`GitHub Releases returned HTTP ${res.statusCode || 'error'}.`));
           }
         });
       }
     );
-    req.setTimeout(8000, () => {
-      req.destroy(new Error('Update check timed out.'));
+    req.setTimeout(10000, () => {
+      req.destroy(new Error('Update check timed out. Check your internet connection.'));
     });
     req.on('error', reject);
     req.end();
   });
 }
 
-async function checkGithubFallback(manual) {
+function downloadFileWithProgress(url, destPath, onProgress, redirectCount = 0) {
+  return new Promise((resolve, reject) => {
+    if (redirectCount > 5) {
+      reject(new Error('Too many redirects while downloading update.'));
+      return;
+    }
+    if (!isSafeGithubHttpsUrl(url)) {
+      reject(new Error('Blocked non-GitHub update download URL.'));
+      return;
+    }
+
+    const req = https.get(
+      url,
+      {
+        headers: {
+          'User-Agent': `LogiSim-Pro/${app.getVersion()}`,
+          Accept: 'application/octet-stream',
+        },
+      },
+      (res) => {
+        const status = res.statusCode || 0;
+        if (status >= 300 && status < 400 && res.headers.location) {
+          res.resume();
+          downloadFileWithProgress(res.headers.location, destPath, onProgress, redirectCount + 1)
+            .then(resolve)
+            .catch(reject);
+          return;
+        }
+        if (status < 200 || status >= 300) {
+          res.resume();
+          reject(new Error(`Download failed with HTTP ${status}.`));
+          return;
+        }
+
+        const totalBytes = Number.parseInt(res.headers['content-length'] || '0', 10) || 0;
+        let receivedBytes = 0;
+        let lastSentPercent = -1;
+        const fileStream = fs.createWriteStream(destPath);
+
+        res.on('data', (chunk) => {
+          receivedBytes += chunk.length;
+          if (totalBytes > 0) {
+            const pct = Math.min(99, Math.round((receivedBytes / totalBytes) * 100));
+            if (pct !== lastSentPercent) {
+              lastSentPercent = pct;
+              onProgress(pct);
+            }
+          }
+        });
+
+        res.pipe(fileStream);
+
+        fileStream.on('finish', () => {
+          fileStream.close(() => {
+            onProgress(100);
+            resolve(destPath);
+          });
+        });
+
+        fileStream.on('error', (err) => {
+          fs.rmSync(destPath, { force: true });
+          reject(err);
+        });
+      }
+    );
+
+    req.setTimeout(120000, () => {
+      req.destroy(new Error('Update download timed out.'));
+    });
+    req.on('error', (err) => {
+      fs.rmSync(destPath, { force: true });
+      reject(err);
+    });
+  });
+}
+
+function extractMacZip(zipPath, extractDir) {
+  return new Promise((resolve, reject) => {
+    fs.rmSync(extractDir, { recursive: true, force: true });
+    fs.mkdirSync(extractDir, { recursive: true });
+    execFile('/usr/bin/ditto', ['-xk', zipPath, extractDir], (err) => {
+      if (err) {
+        reject(new Error(`Failed to unpack macOS update archive: ${err.message}`));
+        return;
+      }
+      const entries = fs.readdirSync(extractDir);
+      const appEntry = entries.find((name) => name.endsWith('.app'));
+      if (!appEntry) {
+        reject(new Error('Downloaded archive did not contain a valid .app bundle.'));
+        return;
+      }
+      resolve(path.join(extractDir, appEntry));
+    });
+  });
+}
+
+function canSelfReplaceCurrentMacApp() {
+  if (process.platform !== 'darwin' || !app.isPackaged) return null;
+  const bundlePath = resolveMacAppBundlePath(process.execPath);
+  if (!bundlePath || isReadOnlyVolumePath(bundlePath)) return null;
+  try {
+    fs.accessSync(path.dirname(bundlePath), fs.constants.W_OK);
+    return bundlePath;
+  } catch {
+    return null;
+  }
+}
+
+function applyNativeMacSelfUpdate() {
+  if (!pendingSelfUpdate || !pendingSelfUpdate.extractedAppPath || !pendingSelfUpdate.targetAppPath) {
+    return false;
+  }
+
+  const { extractedAppPath, targetAppPath, stagingDir } = pendingSelfUpdate;
+  // Detached swap helper: waits for current process to exit, atomically swaps .app bundle with rollback safety, clears quarantine, and relaunches.
+  const swapScript = [
+    'set -e',
+    'for i in $(seq 1 40); do kill -0 "$OLD_PID" 2>/dev/null || break; sleep 0.25; done',
+    'BACKUP="${TARGET_APP}.backup-old"',
+    'rm -rf "$BACKUP"',
+    'mv "$TARGET_APP" "$BACKUP"',
+    'if mv "$NEW_APP" "$TARGET_APP"; then',
+    '  xattr -cr "$TARGET_APP" 2>/dev/null || true',
+    '  rm -rf "$BACKUP" "$STAGING_DIR" 2>/dev/null || true',
+    '  open -a "$TARGET_APP"',
+    'else',
+    '  mv "$BACKUP" "$TARGET_APP" 2>/dev/null || true',
+    '  open -a "$TARGET_APP"',
+    'fi',
+  ].join('\n');
+
+  const child = spawn('/bin/bash', ['-c', swapScript], {
+    detached: true,
+    stdio: 'ignore',
+    env: {
+      ...process.env,
+      OLD_PID: String(process.pid),
+      TARGET_APP: targetAppPath,
+      NEW_APP: extractedAppPath,
+      STAGING_DIR: stagingDir,
+    },
+  });
+  child.unref();
+  app.quit();
+  return true;
+}
+
+async function runGithubSelfUpdater(manual) {
+  if (updateCheckInProgress) return;
   const { githubOwner, githubRepo } = readUpdateConfig();
+
   if (!githubOwner || !githubRepo) {
     if (manual) {
       sendUpdateStatus({
-        status: 'up-to-date',
+        status: 'needs-setup',
         version: app.getVersion(),
-        message: 'Connect your GitHub repository via Push-Update.command to enable live cloud updates.',
+        repoSlug: '',
       });
     }
-    return false;
+    return;
+  }
+
+  updateCheckInProgress = true;
+  if (manual) {
+    sendUpdateStatus({
+      status: 'checking',
+      version: app.getVersion(),
+      repoSlug: `${githubOwner}/${githubRepo}`,
+    });
   }
 
   try {
     const release = await fetchLatestGithubRelease(githubOwner, githubRepo);
     const latestTag = String(release.tag_name || '').replace(/^v/i, '');
-    if (!latestTag) return false;
 
-    if (compareSemver(latestTag, app.getVersion()) > 0) {
-      const dmgAsset = pickMacInstallerAsset(release.assets, process.arch);
-      const downloadUrl =
-        dmgAsset?.browser_download_url ||
-        (typeof release.html_url === 'string'
-          ? release.html_url
-          : `https://github.com/${githubOwner}/${githubRepo}/releases/latest`);
+    if (!latestTag || compareSemver(latestTag, app.getVersion()) <= 0) {
+      if (manual) {
+        sendUpdateStatus({
+          status: 'up-to-date',
+          version: app.getVersion(),
+          repoSlug: `${githubOwner}/${githubRepo}`,
+          message: `You are running the latest version (v${app.getVersion()}).`,
+        });
+      }
+      return;
+    }
+
+    const zipAsset = pickMacZipAsset(release.assets, process.arch);
+    const dmgAsset = pickMacInstallerAsset(release.assets, process.arch);
+    const fallbackUrl =
+      dmgAsset?.browser_download_url ||
+      (typeof release.html_url === 'string'
+        ? release.html_url
+        : `https://github.com/${githubOwner}/${githubRepo}/releases/latest`);
+
+    const targetAppPath = canSelfReplaceCurrentMacApp();
+
+    // If packaged in Applications (writable) and release has a macOS .zip asset, download & unpack in-app for 1-click Restart & Install!
+    if (targetAppPath && zipAsset) {
+      sendUpdateStatus({
+        status: 'downloading',
+        version: latestTag,
+        percent: 1,
+        repoSlug: `${githubOwner}/${githubRepo}`,
+      });
+
+      const stagingDir = path.join(os.tmpdir(), `logisim-update-${latestTag}-${Date.now()}`);
+      fs.mkdirSync(stagingDir, { recursive: true });
+      const zipPath = path.join(stagingDir, zipAsset.name);
+
+      await downloadFileWithProgress(zipAsset.browser_download_url, zipPath, (percent) => {
+        sendUpdateStatus({
+          status: 'downloading',
+          version: latestTag,
+          percent,
+          repoSlug: `${githubOwner}/${githubRepo}`,
+        });
+      });
+
+      const extractDir = path.join(stagingDir, 'unpacked');
+      const extractedAppPath = await extractMacZip(zipPath, extractDir);
+
+      pendingSelfUpdate = {
+        version: latestTag,
+        extractedAppPath,
+        targetAppPath,
+        stagingDir,
+      };
 
       sendUpdateStatus({
-        status: 'manual-download',
+        status: 'downloaded',
         version: latestTag,
-        downloadUrl,
+        repoSlug: `${githubOwner}/${githubRepo}`,
         releaseNotes: typeof release.name === 'string' ? release.name : `LogiSim Pro v${latestTag}`,
       });
-      return true;
+      return;
     }
 
-    if (manual) {
-      sendUpdateStatus({
-        status: 'up-to-date',
-        version: app.getVersion(),
-        message: `You are running the latest version (v${app.getVersion()}).`,
-      });
-    }
-    return true;
+    // Fallback when running directly from a mounted read-only DMG or dev mode
+    sendUpdateStatus({
+      status: 'manual-download',
+      version: latestTag,
+      downloadUrl: fallbackUrl,
+      repoSlug: `${githubOwner}/${githubRepo}`,
+      message: !targetAppPath && app.isPackaged
+        ? 'Move LogiSim Pro into Applications for 1-click self-updates, or download the new .dmg below.'
+        : 'A newer Mac installer is available on GitHub Releases.',
+    });
   } catch (err) {
     if (manual) {
       sendUpdateStatus({
         status: 'error',
+        version: app.getVersion(),
+        repoSlug: `${githubOwner}/${githubRepo}`,
         message: err instanceof Error ? err.message : 'Unable to reach GitHub Releases.',
       });
     }
-    return false;
+  } finally {
+    updateCheckInProgress = false;
   }
 }
 
@@ -163,6 +416,15 @@ function createWindow() {
   });
 }
 
+function openUpdateSettingsPrompt() {
+  const { githubOwner, githubRepo } = readUpdateConfig();
+  sendUpdateStatus({
+    status: 'needs-setup',
+    version: app.getVersion(),
+    repoSlug: githubOwner && githubRepo ? `${githubOwner}/${githubRepo}` : '',
+  });
+}
+
 function buildMacMenu() {
   const isMac = process.platform === 'darwin';
   const template = [
@@ -175,7 +437,11 @@ function buildMacMenu() {
               { type: 'separator' },
               {
                 label: 'Check for Updates...',
-                click: () => checkForUpdatesManual(),
+                click: () => runGithubSelfUpdater(true),
+              },
+              {
+                label: 'Configure Update Source...',
+                click: () => openUpdateSettingsPrompt(),
               },
               { type: 'separator' },
               { role: 'services' },
@@ -223,103 +489,52 @@ function buildMacMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-let manualCheckInFlight = false;
-
 function setupAutoUpdater() {
   if (!app.isPackaged) return;
 
-  if (autoUpdater) {
-    autoUpdater.autoDownload = true;
-    autoUpdater.autoInstallOnAppQuit = true;
-
-    autoUpdater.on('checking-for-update', () => {
-      if (manualCheckInFlight) {
-        sendUpdateStatus({ status: 'checking' });
-      }
-    });
-
-    autoUpdater.on('update-available', (info) => {
-      sendUpdateStatus({ status: 'available', version: info?.version });
-    });
-
-    autoUpdater.on('update-not-available', () => {
-      if (manualCheckInFlight) {
-        manualCheckInFlight = false;
-        sendUpdateStatus({
-          status: 'up-to-date',
-          version: app.getVersion(),
-          message: `You are up to date (v${app.getVersion()}).`,
-        });
-      }
-    });
-
-    autoUpdater.on('download-progress', (progressObj) => {
-      sendUpdateStatus({
-        status: 'downloading',
-        percent: Math.round(progressObj?.percent ?? 0),
-      });
-    });
-
-    autoUpdater.on('update-downloaded', (info) => {
-      manualCheckInFlight = false;
-      sendUpdateStatus({ status: 'downloaded', version: info?.version });
-    });
-
-    autoUpdater.on('error', async () => {
-      // On unsigned macOS builds ($0 without Apple Developer ID), Squirrel.Mac cannot verify code signatures.
-      // Gracefully fall back to the free GitHub Releases check so 1-click DMG updates still work reliably.
-      const wasManual = manualCheckInFlight;
-      manualCheckInFlight = false;
-      await checkGithubFallback(wasManual);
-    });
-  }
-
-  // Silent update check 4 seconds after app launch
+  // Check silently 4 seconds after launch using the reliable GitHub Releases self-updater
   setTimeout(() => {
-    if (autoUpdater) {
-      autoUpdater.checkForUpdatesAndNotify().catch(() => {
-        checkGithubFallback(false);
-      });
-    } else {
-      checkGithubFallback(false);
-    }
+    runGithubSelfUpdater(false);
   }, 4000);
 }
 
-function checkForUpdatesManual() {
-  if (!app.isPackaged) {
-    sendUpdateStatus({
-      status: 'up-to-date',
-      version: app.getVersion(),
-      message: 'Auto-updates run automatically once packaged into the macOS .dmg app.',
-    });
-    return;
-  }
-
-  manualCheckInFlight = true;
-  sendUpdateStatus({ status: 'checking' });
-
-  if (autoUpdater) {
-    autoUpdater.checkForUpdates().catch(() => {
-      manualCheckInFlight = false;
-      checkGithubFallback(true);
-    });
-  } else {
-    manualCheckInFlight = false;
-    checkGithubFallback(true);
-  }
-}
-
 ipcMain.handle('logisim-get-version', () => app.getVersion());
+ipcMain.handle('logisim-get-update-config', () => {
+  const { githubOwner, githubRepo } = readUpdateConfig();
+  return {
+    githubOwner,
+    githubRepo,
+    repoSlug: githubOwner && githubRepo ? `${githubOwner}/${githubRepo}` : '',
+  };
+});
+ipcMain.handle('logisim-set-update-repo', async (_event, repoInput) => {
+  const parsed = parseGithubRepoUrl(repoInput);
+  if (!parsed) {
+    return {
+      ok: false,
+      error: 'Enter a valid GitHub repo like https://github.com/yourname/LogiSim-Pro or yourname/LogiSim-Pro',
+    };
+  }
+  saveUserUpdateConfig(parsed.owner, parsed.repo);
+  runGithubSelfUpdater(true);
+  return {
+    ok: true,
+    repoSlug: `${parsed.owner}/${parsed.repo}`,
+  };
+});
 ipcMain.handle('logisim-check-updates', () => {
-  checkForUpdatesManual();
+  runGithubSelfUpdater(true);
   return true;
 });
 ipcMain.handle('logisim-install-update', () => {
+  if (pendingSelfUpdate) {
+    return applyNativeMacSelfUpdate();
+  }
   if (autoUpdater && app.isPackaged) {
     autoUpdater.quitAndInstall(false, true);
+    return true;
   }
-  return true;
+  return false;
 });
 ipcMain.handle('logisim-open-external', (_event, url) => {
   if (isSafeGithubHttpsUrl(url)) {
