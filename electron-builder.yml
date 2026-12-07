@@ -26,15 +26,17 @@ mac:
         - x64
 dmg:
   title: LogiSim Pro ${version}
+  background: build/dmg-background.png
+  iconSize: 108
   window:
     width: 540
     height: 380
   contents:
     - x: 140
-      y: 190
+      y: 212
       type: file
     - x: 400
-      y: 190
+      y: 212
       type: link
       path: /Applications
 publish:

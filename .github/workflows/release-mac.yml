@@ -22,13 +22,19 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install web dependencies
+      - name: Sync GitHub Releases auto-updater target
+        run: |
+          OWNER="${GITHUB_REPOSITORY%%/*}"
+          REPO="${GITHUB_REPOSITORY##*/}"
+          printf '{\n  "githubOwner": "%s",\n  "githubRepo": "%s"\n}\n' "$OWNER" "$REPO" > electron/update-config.json
+
+      - name: Install web & updater dependencies
         run: npm ci
 
       - name: Install macOS desktop packager tools
         run: npm run setup:desktop
 
-      - name: Generate macOS .icns app icon
+      - name: Generate native macOS .icns app icon
         run: node scripts/generate-mac-icon.mjs
 
       - name: Build offline bundle & publish macOS DMG + ZIP + latest-mac.yml

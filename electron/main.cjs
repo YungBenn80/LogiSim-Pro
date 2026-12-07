@@ -1,18 +1,130 @@
 const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
+const fs = require('fs');
+const https = require('https');
 const path = require('path');
+const {
+  compareSemver,
+  pickMacInstallerAsset,
+  isSafeGithubHttpsUrl,
+} = require('./updater-helpers.cjs');
 
 let autoUpdater = null;
 try {
   ({ autoUpdater } = require('electron-updater'));
 } catch {
-  // electron-updater is installed when running `npm run setup:desktop` on macOS
+  // electron-updater loads inside packaged builds and local Electron dev
 }
 
 let mainWindow = null;
 
+function readUpdateConfig() {
+  try {
+    const raw = fs.readFileSync(path.join(__dirname, 'update-config.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    return {
+      githubOwner: typeof parsed.githubOwner === 'string' ? parsed.githubOwner.trim() : '',
+      githubRepo: typeof parsed.githubRepo === 'string' ? parsed.githubRepo.trim() : '',
+    };
+  } catch {
+    return { githubOwner: '', githubRepo: '' };
+  }
+}
+
 function sendUpdateStatus(payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('logisim-update-status', payload);
+  }
+}
+
+function fetchLatestGithubRelease(owner, repo) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        hostname: 'api.github.com',
+        path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases/latest`,
+        method: 'GET',
+        headers: {
+          'User-Agent': `LogiSim-Pro/${app.getVersion()}`,
+          Accept: 'application/vnd.github+json',
+        },
+      },
+      (res) => {
+        let body = '';
+        res.on('data', (chunk) => {
+          body += chunk;
+        });
+        res.on('end', () => {
+          if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
+            try {
+              resolve(JSON.parse(body));
+            } catch (err) {
+              reject(err);
+            }
+          } else {
+            reject(new Error(`GitHub Releases returned HTTP ${res.statusCode || 'error'}`));
+          }
+        });
+      }
+    );
+    req.setTimeout(8000, () => {
+      req.destroy(new Error('Update check timed out.'));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function checkGithubFallback(manual) {
+  const { githubOwner, githubRepo } = readUpdateConfig();
+  if (!githubOwner || !githubRepo) {
+    if (manual) {
+      sendUpdateStatus({
+        status: 'up-to-date',
+        version: app.getVersion(),
+        message: 'Connect your GitHub repository via Push-Update.command to enable live cloud updates.',
+      });
+    }
+    return false;
+  }
+
+  try {
+    const release = await fetchLatestGithubRelease(githubOwner, githubRepo);
+    const latestTag = String(release.tag_name || '').replace(/^v/i, '');
+    if (!latestTag) return false;
+
+    if (compareSemver(latestTag, app.getVersion()) > 0) {
+      const dmgAsset = pickMacInstallerAsset(release.assets, process.arch);
+      const downloadUrl =
+        dmgAsset?.browser_download_url ||
+        (typeof release.html_url === 'string'
+          ? release.html_url
+          : `https://github.com/${githubOwner}/${githubRepo}/releases/latest`);
+
+      sendUpdateStatus({
+        status: 'manual-download',
+        version: latestTag,
+        downloadUrl,
+        releaseNotes: typeof release.name === 'string' ? release.name : `LogiSim Pro v${latestTag}`,
+      });
+      return true;
+    }
+
+    if (manual) {
+      sendUpdateStatus({
+        status: 'up-to-date',
+        version: app.getVersion(),
+        message: `You are running the latest version (v${app.getVersion()}).`,
+      });
+    }
+    return true;
+  } catch (err) {
+    if (manual) {
+      sendUpdateStatus({
+        status: 'error',
+        message: err instanceof Error ? err.message : 'Unable to reach GitHub Releases.',
+      });
+    }
+    return false;
   }
 }
 
@@ -23,8 +135,6 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 700,
     title: 'LogiSim Pro — Supply Chain & SAP S/4HANA Simulator',
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 16, y: 16 },
     backgroundColor: '#0b1416',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -113,63 +223,91 @@ function buildMacMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+let manualCheckInFlight = false;
+
 function setupAutoUpdater() {
-  if (!autoUpdater || !app.isPackaged) return;
+  if (!app.isPackaged) return;
 
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+  if (autoUpdater) {
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
 
-  autoUpdater.on('checking-for-update', () => {
-    sendUpdateStatus({ status: 'checking' });
-  });
-
-  autoUpdater.on('update-available', (info) => {
-    sendUpdateStatus({ status: 'available', version: info?.version });
-  });
-
-  autoUpdater.on('update-not-available', () => {
-    sendUpdateStatus({ status: 'up-to-date', version: app.getVersion() });
-  });
-
-  autoUpdater.on('download-progress', (progressObj) => {
-    sendUpdateStatus({
-      status: 'downloading',
-      percent: Math.round(progressObj?.percent ?? 0),
+    autoUpdater.on('checking-for-update', () => {
+      if (manualCheckInFlight) {
+        sendUpdateStatus({ status: 'checking' });
+      }
     });
-  });
 
-  autoUpdater.on('update-downloaded', (info) => {
-    sendUpdateStatus({ status: 'downloaded', version: info?.version });
-  });
-
-  autoUpdater.on('error', (err) => {
-    sendUpdateStatus({
-      status: 'error',
-      message: err instanceof Error ? err.message : 'Unable to reach update server.',
+    autoUpdater.on('update-available', (info) => {
+      sendUpdateStatus({ status: 'available', version: info?.version });
     });
-  });
 
-  // Check silently 4 seconds after launch
+    autoUpdater.on('update-not-available', () => {
+      if (manualCheckInFlight) {
+        manualCheckInFlight = false;
+        sendUpdateStatus({
+          status: 'up-to-date',
+          version: app.getVersion(),
+          message: `You are up to date (v${app.getVersion()}).`,
+        });
+      }
+    });
+
+    autoUpdater.on('download-progress', (progressObj) => {
+      sendUpdateStatus({
+        status: 'downloading',
+        percent: Math.round(progressObj?.percent ?? 0),
+      });
+    });
+
+    autoUpdater.on('update-downloaded', (info) => {
+      manualCheckInFlight = false;
+      sendUpdateStatus({ status: 'downloaded', version: info?.version });
+    });
+
+    autoUpdater.on('error', async () => {
+      // On unsigned macOS builds ($0 without Apple Developer ID), Squirrel.Mac cannot verify code signatures.
+      // Gracefully fall back to the free GitHub Releases check so 1-click DMG updates still work reliably.
+      const wasManual = manualCheckInFlight;
+      manualCheckInFlight = false;
+      await checkGithubFallback(wasManual);
+    });
+  }
+
+  // Silent update check 4 seconds after app launch
   setTimeout(() => {
-    autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+    if (autoUpdater) {
+      autoUpdater.checkForUpdatesAndNotify().catch(() => {
+        checkGithubFallback(false);
+      });
+    } else {
+      checkGithubFallback(false);
+    }
   }, 4000);
 }
 
 function checkForUpdatesManual() {
-  if (!autoUpdater || !app.isPackaged) {
+  if (!app.isPackaged) {
     sendUpdateStatus({
       status: 'up-to-date',
       version: app.getVersion(),
-      message: 'Auto-updates run automatically in packaged macOS builds.',
+      message: 'Auto-updates run automatically once packaged into the macOS .dmg app.',
     });
     return;
   }
-  autoUpdater.checkForUpdates().catch((err) => {
-    sendUpdateStatus({
-      status: 'error',
-      message: err instanceof Error ? err.message : 'Update check failed.',
+
+  manualCheckInFlight = true;
+  sendUpdateStatus({ status: 'checking' });
+
+  if (autoUpdater) {
+    autoUpdater.checkForUpdates().catch(() => {
+      manualCheckInFlight = false;
+      checkGithubFallback(true);
     });
-  });
+  } else {
+    manualCheckInFlight = false;
+    checkGithubFallback(true);
+  }
 }
 
 ipcMain.handle('logisim-get-version', () => app.getVersion());
@@ -182,6 +320,13 @@ ipcMain.handle('logisim-install-update', () => {
     autoUpdater.quitAndInstall(false, true);
   }
   return true;
+});
+ipcMain.handle('logisim-open-external', (_event, url) => {
+  if (isSafeGithubHttpsUrl(url)) {
+    shell.openExternal(url);
+    return true;
+  }
+  return false;
 });
 
 app.whenReady().then(() => {

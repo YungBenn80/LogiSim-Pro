@@ -16,37 +16,39 @@ if (process.platform !== 'darwin') {
   process.exit(0);
 }
 
-if (!fs.existsSync(svgSource)) {
-  console.error('Missing public/favicon.svg source icon.');
-  process.exit(1);
-}
-
-console.log('Generating macOS .icns app icon from public/favicon.svg...');
-
-// Render SVG -> 1024x1024 PNG using macOS qlmanage or sips
-try {
-  execSync(`qlmanage -t -s 1024 -o "${buildDir}" "${svgSource}"`, { stdio: 'ignore' });
-  const generated = path.join(buildDir, 'favicon.svg.png');
-  if (fs.existsSync(generated)) {
-    fs.renameSync(generated, pngMaster);
+// Use the pre-rendered crisp 1024x1024 PNG if present; fall back to qlmanage only if missing.
+if (!fs.existsSync(pngMaster) && fs.existsSync(svgSource)) {
+  try {
+    execSync(`qlmanage -t -s 1024 -o "${buildDir}" "${svgSource}"`, { stdio: 'ignore' });
+    const generated = path.join(buildDir, 'favicon.svg.png');
+    if (fs.existsSync(generated)) {
+      fs.renameSync(generated, pngMaster);
+    }
+  } catch {
+    // Handled below
   }
-} catch {
-  // Fallback: copy png if user placed build/icon-1024.png manually
 }
 
 if (!fs.existsSync(pngMaster)) {
-  console.log('Note: Could not auto-rasterize SVG via qlmanage. Place a 1024x1024 PNG at build/icon-1024.png and re-run.');
-  process.exit(0);
+  console.error('Missing build/icon-1024.png source icon.');
+  process.exit(1);
 }
 
+console.log('Generating native macOS build/icon.icns from build/icon-1024.png...');
 fs.rmSync(iconsetDir, { recursive: true, force: true });
 fs.mkdirSync(iconsetDir, { recursive: true });
 
 const sizes = [16, 32, 64, 128, 256, 512];
 for (const size of sizes) {
-  execSync(`sips -z ${size} ${size} "${pngMaster}" --out "${path.join(iconsetDir, `icon_${size}x${size}.png`)}"`, { stdio: 'ignore' });
+  execSync(
+    `sips -z ${size} ${size} "${pngMaster}" --out "${path.join(iconsetDir, `icon_${size}x${size}.png`)}"`,
+    { stdio: 'ignore' }
+  );
   const retina = size * 2;
-  execSync(`sips -z ${retina} ${retina} "${pngMaster}" --out "${path.join(iconsetDir, `icon_${size}x${size}@2x.png`)}"`, { stdio: 'ignore' });
+  execSync(
+    `sips -z ${retina} ${retina} "${pngMaster}" --out "${path.join(iconsetDir, `icon_${size}x${size}@2x.png`)}"`,
+    { stdio: 'ignore' }
+  );
 }
 
 execSync(`iconutil -c icns "${iconsetDir}" -o "${icnsOut}"`, { stdio: 'inherit' });

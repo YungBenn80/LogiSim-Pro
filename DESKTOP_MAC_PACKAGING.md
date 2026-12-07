@@ -1,49 +1,41 @@
-# LogiSim Pro — macOS `.dmg` Installer & Auto-Updater Guide
+# LogiSim Pro — macOS `.dmg` Installer & Easy Push-Update Guide
 
-LogiSim Pro is pre-configured to package as a standalone native macOS desktop application (`.dmg` installer for both Apple Silicon `arm64` and Intel `x64` Macs) with automatic background updates powered by **GitHub Releases** ($0 hosting cost).
-
----
-
-## 1. Build a Local `.dmg` Installer on Your Mac
-
-From your project root on macOS:
-
-```bash
-# 1. Install web dependencies
-npm install
-
-# 2. Install Electron + electron-builder + electron-updater (one-time)
-npm run setup:desktop
-
-# 3. Generate the native macOS .icns app icon from public/favicon.svg
-npm run mac:icon
-
-# 4. Build the offline web bundle and create the macOS .dmg installer
-npm run dist:mac
-```
-
-Your ready-to-install `.dmg` and `.zip` files will appear inside the `release/` folder.
+LogiSim Pro ships with a custom macOS `.dmg` installer (branded drag-to-Applications window + 1024px retina icon for Apple Silicon `arm64` & Intel `x64`) and a **$0 automatic updater** powered by GitHub Releases.
 
 ---
 
-## 2. Ship One-Command Future Updates (Auto-Updater)
+## Option A: Build the macOS `.dmg` Installer Directly on Your Mac (One Double-Click)
 
-The desktop app uses `electron-updater` + `latest-mac.yml` hosted free on GitHub Releases:
+1. Download or export this project folder to your Mac.
+2. Double-click **`Build-Mac-DMG.command`** in Finder (or run `bash Build-Mac-DMG.command` in Terminal).
+3. Wait ~1–2 minutes while it installs Electron, builds `build/icon.icns`, and packages the `.dmg`.
+4. Finder opens the `release/` folder automatically with your installable `.dmg` files (`LogiSim Pro-1.0.0-arm64.dmg` for M1–M4 Macs and `LogiSim Pro-1.0.0-x64.dmg` for Intel Macs).
 
-1. Push this repo to GitHub.
-2. Whenever you want to release a new version:
-   ```bash
-   npm version patch   # or minor / major (e.g. 1.0.1)
-   git push origin main --follow-tags
-   ```
-3. The included `.github/workflows/release-mac.yml` workflow automatically runs on a macOS runner, builds the Apple Silicon + Intel `.dmg` and `.zip`, generates `latest-mac.yml`, and publishes the GitHub Release.
-4. Existing Mac users automatically receive an in-app **"Restart & Update"** toast the next time they open LogiSim Pro—no manual re-downloading required!
+> **First-launch note on unsigned Macs ($0 without Apple's $99/yr Developer Program):** Right-click `LogiSim Pro.app` in Applications → **Open** once, and macOS will remember your approval permanently.
 
 ---
 
-## 3. Optional: Apple Code Signing & Notarization (For Public Distribution)
+## Option B: Easy Push-Update Workflow (Ship Future Updates in 1 Step)
 
-If you distribute outside your own Mac and want zero Gatekeeper warnings, add these repository secrets in GitHub Settings → Secrets → Actions:
-- `CSC_LINK` (base64 `.p12` Apple Developer ID Application certificate)
+Whenever you edit the app and want every installed Mac to get the new version automatically:
+
+1. Create a free GitHub repository (if you haven't already).
+2. Double-click **`Push-Update.command`** (or run `npm run push-update`).
+3. On the first run, paste your GitHub repo URL when prompted—it automatically configures `electron/update-config.json`, `electron-builder.yml`, and your `origin` remote.
+4. Pick `1) Patch`, `2) Minor`, or `3) Major` and enter a short update summary.
+5. The script automatically verifies TypeScript + the offline bundle, bumps `package.json`, commits, tags `vX.Y.Z`, and pushes to GitHub.
+6. GitHub Actions (`.github/workflows/release-mac.yml`) runs on a free macOS runner, builds both Apple Silicon & Intel `.dmg` + `.zip` + `latest-mac.yml`, and publishes the GitHub Release in ~2–3 minutes.
+
+### What Happens on Users' Macs
+- **On launch** (or via **LogiSim Pro → Check for Updates...** in the macOS menu bar), the app checks your GitHub Releases feed automatically.
+- **With Apple Developer code signing:** downloads in the background and shows a 1-click **"Restart & Update"** toast.
+- **Without Apple Developer code signing ($0 mode):** detects the new version automatically and shows a 1-click **"Download .dmg"** toast pointing directly to the exact `arm64` or `x64` installer asset.
+
+---
+
+## Optional: Zero-Warning Public Distribution (Apple Notarization)
+
+If you later join the Apple Developer Program and want silent in-place Squirrel restarts with zero Gatekeeper prompts, add these secrets under **GitHub Repo → Settings → Secrets → Actions**:
+- `CSC_LINK` (base64 `.p12` Developer ID Application certificate)
 - `CSC_KEY_PASSWORD`
 - `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`

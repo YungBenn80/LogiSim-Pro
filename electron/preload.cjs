@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('logisimDesktop', {
   getVersion: () => ipcRenderer.invoke('logisim-get-version'),
   checkForUpdates: () => ipcRenderer.invoke('logisim-check-updates'),
   installUpdate: () => ipcRenderer.invoke('logisim-install-update'),
+  openExternal: (url) => ipcRenderer.invoke('logisim-open-external', url),
   onUpdateStatus: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on('logisim-update-status', listener);
